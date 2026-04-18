@@ -1,8 +1,9 @@
 import Foundation
 
 public enum ActionKind: String, Codable, CaseIterable, Sendable {
-    case sleep
-    case nap            // short in-flight sleep / catnap
+    case sleep              // full target nighttime sleep window
+    case nap                // short intentional nap (1–3h)
+    case sleepIfPossible    // flexible "rest if you can" window — typically in-flight
     case seekLight
     case avoidLight
     case caffeineOK
@@ -13,6 +14,7 @@ public enum ActionKind: String, Codable, CaseIterable, Sendable {
         switch self {
         case .sleep: return "Sleep"
         case .nap: return "Nap"
+        case .sleepIfPossible: return "Sleep if possible"
         case .seekLight: return "Seek bright light"
         case .avoidLight: return "Avoid light"
         case .caffeineOK: return "Caffeine OK"
@@ -25,6 +27,7 @@ public enum ActionKind: String, Codable, CaseIterable, Sendable {
         switch self {
         case .sleep: return "moon.stars.fill"
         case .nap: return "moon.zzz.fill"
+        case .sleepIfPossible: return "bed.double.fill"
         case .seekLight: return "sun.max.fill"
         case .avoidLight: return "sun.max.trianglebadge.exclamationmark.fill"
         case .caffeineOK: return "cup.and.saucer.fill"

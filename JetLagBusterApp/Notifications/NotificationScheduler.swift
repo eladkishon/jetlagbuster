@@ -67,6 +67,7 @@ final class NotificationScheduler {
         switch action.kind {
         case .sleep: return "Sleep window opens"
         case .nap: return "Nap time"
+        case .sleepIfPossible: return "Rest if you can"
         case .seekLight: return "Seek bright light now"
         case .avoidLight: return "Dim the lights"
         case .caffeineOK: return "Caffeine window open"
@@ -82,6 +83,7 @@ final class NotificationScheduler {
         switch action.kind {
         case .sleep: return "Aim to sleep until \(until). Dark room, no screens."
         case .nap: return "Quick nap until \(until). Eyemask on, cabin dark."
+        case .sleepIfPossible: return "Optional rest window until \(until). Sleep only if you're tired."
         case .seekLight: return "2-hour window until \(until). Outdoor light preferred."
         case .avoidLight: return "Stay in dim light until \(until). Sunglasses if outside."
         case .caffeineOK: return "Caffeine is fine until \(until)."

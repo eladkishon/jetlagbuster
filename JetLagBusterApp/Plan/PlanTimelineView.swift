@@ -425,11 +425,16 @@ private struct HourStripView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let timelineWidth = geo.size.width - (sideColumnWidth * 2)
-            ZStack(alignment: .topLeading) {
-                HourGrid(sideWidth: sideColumnWidth, day: day, hourStart: hourRange.start, hourCount: visibleHourCount)
+            // Reserve a dedicated side lane on the right for the flight pill when this day contains the flight.
+            let flightLaneWidth: CGFloat = flightSpansThisDay ? (Tokens.pillLaneWidth + 8) : 0
+            let effectiveSideWidth = sideColumnWidth
+            let timelineWidth = geo.size.width - (effectiveSideWidth * 2) - flightLaneWidth
+            let centerX = effectiveSideWidth + timelineWidth / 2
 
-                // Flight pill (prominent, center lane)
+            ZStack(alignment: .topLeading) {
+                HourGrid(sideWidth: effectiveSideWidth, day: day, hourStart: hourRange.start, hourCount: visibleHourCount)
+
+                // Flight pill on its own right-side lane (outside the action pill zone)
                 if flightSpansThisDay {
                     FlightPill(
                         startY: y(for: flightStart),
@@ -440,17 +445,17 @@ private struct HourStripView: View {
                     )
                     .frame(width: Tokens.pillLaneWidth)
                     .position(
-                        x: sideColumnWidth + timelineWidth / 2,
+                        x: geo.size.width - effectiveSideWidth - (flightLaneWidth / 2),
                         y: (y(for: flightStart) + y(for: flightEnd)) / 2
                     )
                 }
 
-                // Action pills
+                // Action pills (center, never overlapping flight lane)
                 ForEach(actionsForDay) { pillModel in
                     ActionPill(pillModel: pillModel, onTap: { onTap(pillModel.action) })
                         .frame(width: Tokens.pillLaneWidth)
                         .position(
-                            x: sideColumnWidth + timelineWidth/2 + pillModel.xOffset,
+                            x: centerX + pillModel.xOffset,
                             y: pillModel.yMid
                         )
                 }
@@ -465,7 +470,7 @@ private struct HourStripView: View {
                     Circle()
                         .fill(Tokens.accent)
                         .frame(width: 8, height: 8)
-                        .position(x: sideColumnWidth, y: y)
+                        .position(x: effectiveSideWidth, y: y)
                 }
             }
             .frame(height: stripHeight)
@@ -761,6 +766,8 @@ private struct ActionDetailSheet: View {
             return "Sleeping during the target window gives the circadian system a stable dark period. You adapt ~3× faster than natural drift — if you sleep in the planned window."
         case .nap:
             return "A short in-flight nap (2–3h) during what will be nighttime at the destination helps pre-align your clock without disrupting your main sleep window."
+        case .sleepIfPossible:
+            return "This window is optional — sleep only if you're tired. Forcing sleep against your shifted schedule can backfire. A comfortable rest with eyes closed still helps."
         case .caffeineOK:
             return "Caffeine has a ~5–7h half-life. Strategic doses help you stay awake during the shifted schedule."
         case .caffeineAvoid:

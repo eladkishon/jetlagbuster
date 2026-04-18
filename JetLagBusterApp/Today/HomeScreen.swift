@@ -30,22 +30,13 @@ struct HomeScreen: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    BrandLogo(size: 28)
+                    // Decorative logo — not a button
+                    BrandLogo(size: 30)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
-                        if let trip = activeTrips.first {
-                            Button {
-                                showPlan = true
-                            } label: {
-                                Label("Full plan", systemImage: "calendar.day.timeline.left")
-                            }
-                            Button {
-                                regeneratePlan(trip)
-                            } label: {
-                                Label("Regenerate plan", systemImage: "arrow.triangle.2.circlepath")
-                            }
-                        }
                         Button {
                             showSettings = true
                         } label: {
@@ -103,28 +94,6 @@ struct HomeScreen: View {
         modelContext.delete(trip)
         try? modelContext.save()
     }
-
-    private func regeneratePlan(_ trip: TripModel) {
-        guard let profile = profiles.first else { return }
-        // Clear existing notifications + actions
-        NotificationScheduler.shared.clear(trip: trip)
-        for action in trip.actions {
-            modelContext.delete(action)
-        }
-        trip.actions = []
-
-        // Regenerate
-        let plan = JetLagCore.Planner.generate(trip: trip.toInput(), profile: profile.toInput())
-        for action in plan.actions {
-            let model = PlanActionModel(from: action)
-            model.trip = trip
-            modelContext.insert(model)
-        }
-        try? modelContext.save()
-        Task { @MainActor in
-            NotificationScheduler.shared.schedule(trip: trip)
-        }
-    }
 }
 
 // MARK: - Empty state
@@ -140,10 +109,11 @@ private struct EmptyStateView: View {
                     .fill(Tokens.accentSoft)
                     .frame(width: 160, height: 160)
                     .blur(radius: 40)
-                AirplaneIllustration()
-                    .fill(Tokens.accent)
+                Ph.airplaneInFlight.duotone
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
                     .frame(width: 96, height: 96)
-                    .rotationEffect(.degrees(-18))
+                    .foregroundStyle(Tokens.accent)
             }
             VStack(spacing: Tokens.s2) {
                 Text("No trip yet")

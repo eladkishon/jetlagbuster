@@ -196,17 +196,33 @@ struct TripSetupWizard: View {
     @ViewBuilder
     private var resultsSection: some View {
         if let err = state.searchError {
-            HStack(alignment: .top, spacing: Tokens.s2) {
-                AppIcon.warning(size: 18)
-                    .foregroundStyle(Tokens.danger)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(err)
-                        .font(Tokens.body)
-                        .foregroundStyle(Tokens.textPrimary)
-                    Text("Try a different date, double-check the airport codes, or enter the trip manually below.")
-                        .font(Tokens.caption)
-                        .foregroundStyle(Tokens.textSecondary)
+            VStack(alignment: .leading, spacing: Tokens.s3) {
+                HStack(alignment: .top, spacing: Tokens.s2) {
+                    AppIcon.warning(size: 18)
+                        .foregroundStyle(Tokens.danger)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(err)
+                            .font(Tokens.bodyMedium)
+                            .foregroundStyle(Tokens.textPrimary)
+                        Text("Our search only finds direct flights. If yours is a connecting flight, or Kiwi doesn't index it, enter the trip manually below.")
+                            .font(Tokens.caption)
+                            .foregroundStyle(Tokens.textSecondary)
+                    }
                 }
+                Button { state.mode = .manual } label: {
+                    HStack(spacing: 6) {
+                        AppIcon.checklist(size: 14)
+                        Text("Enter trip manually")
+                        Spacer()
+                        AppIcon.chevronRight(size: 12)
+                    }
+                    .font(Tokens.captionStrong)
+                    .foregroundStyle(Tokens.accent)
+                    .padding(.horizontal, Tokens.s3)
+                    .padding(.vertical, Tokens.s2)
+                    .background(Capsule().fill(Tokens.accentSoft))
+                }
+                .buttonStyle(.plain)
             }
             .padding(Tokens.s4)
             .background(RoundedRectangle(cornerRadius: Tokens.radiusMedium).fill(Tokens.danger.opacity(0.08)))

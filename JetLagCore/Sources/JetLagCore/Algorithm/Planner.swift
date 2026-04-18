@@ -97,6 +97,16 @@ public enum Planner {
                         rationale: "Caffeine helps keep you awake during this westward-delay window."
                     ))
                 }
+                // Also offer a flexible "sleep if possible" window late in the flight (after the stay-awake period)
+                let sleepPossibleStart = windowEnd
+                let sleepPossibleEnd = min(trip.arrivalDate.addingTimeInterval(-30 * 60), windowEnd.addingTimeInterval(2 * 3600))
+                if sleepPossibleEnd > sleepPossibleStart.addingTimeInterval(45 * 60) {
+                    actions.append(PlannedAction(
+                        kind: .sleepIfPossible,
+                        startsAt: sleepPossibleStart, endsAt: sleepPossibleEnd,
+                        rationale: "If you get tired, a short rest here is fine — but don't force it."
+                    ))
+                }
             }
         }
 

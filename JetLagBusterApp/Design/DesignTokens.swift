@@ -37,6 +37,9 @@ enum Tokens {
         case .nap:
             let c = Color(red: 0.33, green: 0.38, blue: 0.55)              // softer slate-blue
             return (c, c, .white)
+        case .sleepIfPossible:
+            let c = Color(red: 0.11, green: 0.15, blue: 0.32)              // deep navy (outline)
+            return (bgElev1, c, c)
         case .seekLight:
             let c = Color(red: 0.87, green: 0.45, blue: 0.13)              // orange solid
             return (c, c, .white)
