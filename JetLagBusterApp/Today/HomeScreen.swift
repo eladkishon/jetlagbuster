@@ -1,19 +1,7 @@
 import SwiftUI
 import SwiftData
 import JetLagCore
-
-// Small dotted arc between IATA codes
-struct DottedFlightPathInline: Shape {
-    func path(in rect: CGRect) -> Path {
-        var p = Path()
-        p.move(to: CGPoint(x: 0, y: rect.height * 0.75))
-        p.addQuadCurve(
-            to: CGPoint(x: rect.width, y: rect.height * 0.75),
-            control: CGPoint(x: rect.width * 0.5, y: -rect.height * 0.1)
-        )
-        return p
-    }
-}
+import PhosphorSwift
 
 struct HomeScreen: View {
     @Environment(\.modelContext) private var modelContext
@@ -42,13 +30,11 @@ struct HomeScreen: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button { showSettings = true } label: {
-                        BrandLogo(size: 28)
-                    }
+                    BrandLogo(size: 28)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    if let trip = activeTrips.first {
-                        Menu {
+                    Menu {
+                        if let trip = activeTrips.first {
                             Button {
                                 showPlan = true
                             } label: {
@@ -59,26 +45,23 @@ struct HomeScreen: View {
                             } label: {
                                 Label("Regenerate plan", systemImage: "arrow.triangle.2.circlepath")
                             }
-                            Button {
-                                showSettings = true
-                            } label: {
-                                Label("Settings", systemImage: "gearshape")
-                            }
+                        }
+                        Button {
+                            showSettings = true
+                        } label: {
+                            Label("Settings", systemImage: "gearshape")
+                        }
+                        if let trip = activeTrips.first {
                             Divider()
                             Button(role: .destructive) {
                                 endTrip(trip)
                             } label: {
                                 Label("End trip", systemImage: "trash")
                             }
-                        } label: {
-                            AppIcon.menu(size: 24)
-                                .foregroundStyle(Tokens.textSecondary)
                         }
-                    } else {
-                        Button { showSettings = true } label: {
-                            AppIcon.menu(size: 24)
-                                .foregroundStyle(Tokens.textSecondary)
-                        }
+                    } label: {
+                        AppIcon.menu(size: 24)
+                            .foregroundStyle(Tokens.textSecondary)
                     }
                 }
             }
@@ -231,14 +214,12 @@ private struct ActiveTripView: View {
                     .foregroundStyle(Tokens.textTertiary)
                     .lineLimit(1)
             }
-            DottedFlightPathInline()
-                .stroke(Tokens.textTertiary, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [2, 4]))
-                .frame(width: 60, height: 24)
-                .overlay(
-                    AirplaneIllustration()
-                        .fill(Tokens.textSecondary)
-                        .frame(width: 24, height: 24)
-                )
+            Spacer(minLength: 0)
+            Ph.arrowRight.bold.resizable()
+                .aspectRatio(contentMode: .fit)
+                .frame(width: 18, height: 18)
+                .foregroundStyle(Tokens.textTertiary)
+            Spacer(minLength: 0)
             VStack(alignment: .trailing, spacing: 0) {
                 Text(trip.destinationIATA)
                     .font(Tokens.title)
@@ -248,7 +229,6 @@ private struct ActiveTripView: View {
                     .foregroundStyle(Tokens.textTertiary)
                     .lineLimit(1)
             }
-            Spacer()
             if let code = trip.flightCode {
                 Text(code)
                     .font(Tokens.captionStrong)
@@ -256,6 +236,7 @@ private struct ActiveTripView: View {
                     .padding(.horizontal, Tokens.s2)
                     .padding(.vertical, 4)
                     .background(Capsule().fill(Tokens.accentSoft))
+                    .padding(.leading, Tokens.s2)
             }
         }
     }
@@ -299,7 +280,10 @@ private struct ActiveTripView: View {
             }
             VStack(spacing: Tokens.s2) {
                 ForEach(upcomingActions) { action in
-                    UpcomingRow(action: action, now: now)
+                    Button { onFullPlan() } label: {
+                        UpcomingRow(action: action, now: now)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }
@@ -321,11 +305,7 @@ private struct CurrentActionHero: View {
     }
 
     private var remaining: String {
-        let s = Int(max(0, action.endsAt.timeIntervalSince(now)))
-        let h = s / 3600
-        let m = (s % 3600) / 60
-        if h > 0 { return "\(h)h \(m)m left" }
-        return "\(m)m left"
+        NaturalTime.remaining(until: action.endsAt, from: now)
     }
 
     var body: some View {
@@ -358,12 +338,7 @@ private struct UpcomingHero: View {
     let now: Date
 
     private var inWhen: String {
-        let s = Int(max(0, action.startsAt.timeIntervalSince(now)))
-        let h = s / 3600
-        let m = (s % 3600) / 60
-        if h >= 24 { return "in \(h / 24)d \(h % 24)h" }
-        if h > 0 { return "in \(h)h \(m)m" }
-        return "in \(m)m"
+        NaturalTime.inWhen(at: action.startsAt, from: now)
     }
 
     var body: some View {
@@ -433,26 +408,69 @@ private struct UpcomingRow: View {
                     .foregroundStyle(Tokens.textTertiary)
             }
             Spacer()
-            Text(timeString)
-                .font(Tokens.mono)
-                .foregroundStyle(Tokens.textSecondary)
+            AppIcon.chevronRight(size: 12)
+                .foregroundStyle(Tokens.textTertiary)
         }
         .padding(Tokens.s3)
         .cardBackground(corner: Tokens.radiusMedium)
     }
 
     private var subtitle: String {
-        let s = Int(max(0, action.startsAt.timeIntervalSince(now)))
-        let h = s / 3600
-        let m = (s % 3600) / 60
-        if h >= 24 { return "in \(h / 24) day\(h / 24 == 1 ? "" : "s")" }
-        if h > 0 { return "in \(h)h \(m)m" }
-        return "in \(m)m"
+        NaturalTime.inWhen(at: action.startsAt, from: now)
     }
 
     private var timeString: String {
+        NaturalTime.clockOnly(action.startsAt)
+    }
+}
+
+// MARK: - Natural language time
+
+enum NaturalTime {
+    /// "in 30 minutes", "in 2 hours", "in 5 hours", "tomorrow", "in 2 days", "Sunday"
+    static func inWhen(at target: Date, from now: Date = Date()) -> String {
+        let secs = Int(max(0, target.timeIntervalSince(now)))
+        if secs < 60 { return "any moment" }
+        let minutes = secs / 60
+        if minutes < 60 { return "in \(minutes) min" }
+        let hours = minutes / 60
+        if hours == 1 { return "in about an hour" }
+        if hours < 6 { return "in \(hours) hours" }
+
+        let cal = Calendar.current
+        if cal.isDateInTomorrow(target) {
+            return "tomorrow · \(clockOnly(target))"
+        }
+        let days = cal.dateComponents([.day], from: cal.startOfDay(for: now), to: cal.startOfDay(for: target)).day ?? 0
+        if days == 0 { return "later today · \(clockOnly(target))" }
+        if days < 7 {
+            let f = DateFormatter(); f.dateFormat = "EEEE"
+            return "\(f.string(from: target)) · \(clockOnly(target))"
+        }
+        let f = DateFormatter(); f.dateFormat = "MMM d"
+        return f.string(from: target)
+    }
+
+    /// Remaining time from now: "2 hours left", "45 minutes left", "almost done"
+    static func remaining(until target: Date, from now: Date = Date()) -> String {
+        let secs = Int(max(0, target.timeIntervalSince(now)))
+        if secs < 60 { return "almost done" }
+        let minutes = secs / 60
+        if minutes < 60 { return "\(minutes) min left" }
+        let hours = Double(minutes) / 60.0
+        if hours < 1.5 { return "about 1 hour left" }
+        if minutes % 60 < 10 || minutes % 60 > 50 {
+            let rounded = Int(hours.rounded())
+            return "about \(rounded) hours left"
+        }
+        return "\(Int(hours)) hr \(minutes % 60) min left"
+    }
+
+    /// "9:30 pm"
+    static func clockOnly(_ date: Date) -> String {
         let f = DateFormatter()
-        f.dateFormat = "EEE h:mma"
-        return f.string(from: action.startsAt).lowercased()
+        f.dateFormat = "h:mm a"
+        f.amSymbol = "am"; f.pmSymbol = "pm"
+        return f.string(from: date)
     }
 }
