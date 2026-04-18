@@ -34,6 +34,9 @@ enum Tokens {
         case .sleep:
             let c = Color(red: 0.11, green: 0.15, blue: 0.32)              // deep navy
             return (c, c, .white)
+        case .nap:
+            let c = Color(red: 0.33, green: 0.38, blue: 0.55)              // softer slate-blue
+            return (c, c, .white)
         case .seekLight:
             let c = Color(red: 0.87, green: 0.45, blue: 0.13)              // orange solid
             return (c, c, .white)
@@ -81,19 +84,23 @@ enum Tokens {
     static let s12: CGFloat = 48
 
     // MARK: - Typography
+    // Rounded design everywhere for a soft, friendly, cute feel.
+    // Display serif is used only for the IATA codes in the hero for a touch of elegance.
 
-    static let displayLarge = Font.system(size: 44, weight: .heavy, design: .rounded).monospacedDigit()
-    static let title = Font.system(size: 28, weight: .semibold, design: .rounded)
-    static let titleMedium = Font.system(size: 22, weight: .semibold, design: .rounded)
+    static let displayLarge = Font.system(size: 44, weight: .bold, design: .rounded).monospacedDigit()
+    static let displaySerif = Font.system(size: 30, weight: .semibold, design: .serif).monospacedDigit()
+    static let title = Font.system(size: 28, weight: .bold, design: .rounded)
+    static let titleMedium = Font.system(size: 22, weight: .bold, design: .rounded)
     static let headline = Font.system(size: 17, weight: .semibold, design: .rounded)
-    static let body = Font.system(size: 15, weight: .regular, design: .default)
+    static let subhead = Font.system(size: 15, weight: .semibold, design: .rounded)
+    static let body = Font.system(size: 15, weight: .regular, design: .rounded)
     static let bodyMedium = Font.system(size: 15, weight: .medium, design: .rounded)
     static let label = Font.system(size: 13, weight: .medium, design: .rounded)
-    static let caption = Font.system(size: 12, weight: .regular, design: .default)
-    static let captionStrong = Font.system(size: 12, weight: .semibold, design: .rounded)
+    static let caption = Font.system(size: 12, weight: .regular, design: .rounded)
+    static let captionStrong = Font.system(size: 12, weight: .bold, design: .rounded)
     static let mono = Font.system(size: 14, weight: .medium, design: .monospaced).monospacedDigit()
-    static let monoLarge = Font.system(size: 34, weight: .semibold, design: .rounded).monospacedDigit()
-    static let hourLabel = Font.system(size: 14, weight: .regular, design: .default).monospacedDigit()
+    static let monoLarge = Font.system(size: 34, weight: .semibold, design: .monospaced).monospacedDigit()
+    static let hourLabel = Font.system(size: 14, weight: .medium, design: .rounded).monospacedDigit()
 
     // MARK: - Timeline metrics
 

@@ -43,14 +43,8 @@ struct HomeScreen: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { showSettings = true } label: {
-                        AppIcon.user(size: 24)
-                            .foregroundStyle(Tokens.textSecondary)
+                        BrandLogo(size: 28)
                     }
-                }
-                ToolbarItem(placement: .principal) {
-                    Text("jetlagbuster")
-                        .font(Tokens.headline)
-                        .foregroundStyle(Tokens.textPrimary)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     if let trip = activeTrips.first {
@@ -65,6 +59,11 @@ struct HomeScreen: View {
                             } label: {
                                 Label("Regenerate plan", systemImage: "arrow.triangle.2.circlepath")
                             }
+                            Button {
+                                showSettings = true
+                            } label: {
+                                Label("Settings", systemImage: "gearshape")
+                            }
                             Divider()
                             Button(role: .destructive) {
                                 endTrip(trip)
@@ -72,6 +71,11 @@ struct HomeScreen: View {
                                 Label("End trip", systemImage: "trash")
                             }
                         } label: {
+                            AppIcon.menu(size: 24)
+                                .foregroundStyle(Tokens.textSecondary)
+                        }
+                    } else {
+                        Button { showSettings = true } label: {
                             AppIcon.menu(size: 24)
                                 .foregroundStyle(Tokens.textSecondary)
                         }

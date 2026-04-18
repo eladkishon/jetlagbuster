@@ -47,9 +47,6 @@ struct PlanTimelineView: View {
     private var content: some View {
         ScrollView {
             LazyVStack(spacing: 0, pinnedViews: []) {
-                TripSummaryHeader(trip: trip)
-                    .padding(.bottom, Tokens.s2)
-
                 ForEach(dayModelsWithActions, id: \.0.date) { day, actions in
                     DayBandRow(day: day, trip: trip)
                         .id(day.date)
@@ -141,8 +138,6 @@ struct PlanTimelineView: View {
 private struct TripSummaryHeader: View {
     let trip: TripModel
 
-    @State private var animate = false
-
     private var signedDeltaHours: Double {
         guard let originTZ = TimeZone(identifier: trip.originTZ),
               let destTZ = TimeZone(identifier: trip.destinationTZ) else { return 0 }
@@ -178,116 +173,105 @@ private struct TripSummaryHeader: View {
         return f.string(from: trip.arrivalDate)
     }
 
-    private var depDate: String {
-        let f = DateFormatter(); f.dateFormat = "MMM d"
-        f.timeZone = TimeZone(identifier: trip.originTZ) ?? .current
-        return f.string(from: trip.departureDate)
-    }
-
     var body: some View {
-        VStack(spacing: Tokens.s3) {
-            // Clouds + animated plane band
-            ZStack {
-                LinearGradient(
-                    colors: [Tokens.bgBase, Color(red: 0.88, green: 0.90, blue: 0.95)],
-                    startPoint: .top, endPoint: .bottom
-                )
+        ZStack {
+            // Sky gradient background — entire hero
+            LinearGradient(
+                colors: [
+                    Color(red: 0.92, green: 0.93, blue: 0.97),
+                    Color(red: 0.86, green: 0.88, blue: 0.94)
+                ],
+                startPoint: .top, endPoint: .bottom
+            )
 
-                HStack {
-                    CloudShape()
-                        .fill(.white)
-                        .frame(width: 110, height: 22)
-                        .offset(x: -12, y: -20)
-                    Spacer()
-                    CloudShape()
-                        .fill(.white)
-                        .frame(width: 80, height: 18)
-                        .offset(x: 8, y: 22)
-                }
-                .padding(.horizontal, Tokens.s4)
-
-                GeometryReader { geo in
-                    FlightPath()
-                        .stroke(Tokens.textTertiary.opacity(0.55), style: StrokeStyle(lineWidth: 1.6, lineCap: .round, dash: [2, 6]))
-                        .frame(width: geo.size.width - 48, height: geo.size.height - 24)
-                        .offset(x: 24, y: 12)
-
-                    AirplaneIllustration()
-                        .fill(Tokens.textPrimary)
-                        .frame(width: 28, height: 28)
-                        .offset(
-                            x: animate ? (geo.size.width - 60) : 24,
-                            y: animate ? geo.size.height * 0.22 : geo.size.height * 0.62
-                        )
-                        .rotationEffect(.degrees(animate ? -20 : -10), anchor: .center)
-                        .animation(
-                            .easeInOut(duration: 6)
-                                .repeatForever(autoreverses: true),
-                            value: animate
-                        )
-                }
-                .frame(height: 100)
+            // Decorative clouds
+            HStack {
+                CloudShape().fill(.white)
+                    .frame(width: 130, height: 26)
+                    .offset(x: -24, y: -60)
+                Spacer()
+                CloudShape().fill(.white)
+                    .frame(width: 90, height: 22)
+                    .offset(x: 14, y: -30)
             }
-            .frame(height: 100)
+            .padding(.horizontal, Tokens.s4)
 
-            // Summary row
-            HStack(spacing: Tokens.s3) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(trip.originIATA)
-                        .font(Tokens.titleMedium)
-                        .foregroundStyle(Tokens.textPrimary)
-                    Text(depTime)
-                        .font(Tokens.mono)
-                        .foregroundStyle(Tokens.textSecondary)
-                }
-                Spacer(minLength: 0)
-                VStack(spacing: 2) {
-                    Text(flightDuration)
-                        .font(Tokens.captionStrong)
-                        .foregroundStyle(Tokens.textSecondary)
-                    Rectangle()
-                        .fill(Tokens.borderStrong)
-                        .frame(height: 1)
-                        .frame(width: 70)
-                    if let code = trip.flightCode {
-                        Text(code)
+            // Dotted arc + static airplane at apex
+            GeometryReader { geo in
+                FlightPath()
+                    .stroke(
+                        Tokens.textTertiary.opacity(0.55),
+                        style: StrokeStyle(lineWidth: 1.6, lineCap: .round, dash: [2, 6])
+                    )
+                    .frame(width: geo.size.width - 48, height: 90)
+                    .offset(x: 24, y: 16)
+
+                AirplaneIllustration()
+                    .fill(Tokens.textPrimary)
+                    .frame(width: 30, height: 30)
+                    .rotationEffect(.degrees(-14))
+                    .position(x: geo.size.width * 0.5, y: 34)
+            }
+            .frame(height: 120)
+            .allowsHitTesting(false)
+
+            // Trip info overlay (bottom of hero, inside clouds section)
+            VStack(spacing: Tokens.s3) {
+                Spacer()
+                HStack(alignment: .center, spacing: Tokens.s3) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(trip.originIATA)
+                            .font(Tokens.displaySerif)
+                            .foregroundStyle(Tokens.textPrimary)
+                        Text(depTime)
+                            .font(Tokens.mono)
+                            .foregroundStyle(Tokens.textSecondary)
+                    }
+                    Spacer(minLength: 0)
+                    VStack(spacing: 2) {
+                        Text(flightDuration)
                             .font(Tokens.captionStrong)
-                            .foregroundStyle(Tokens.accent)
-                    } else {
-                        Text(depDate)
-                            .font(Tokens.caption)
-                            .foregroundStyle(Tokens.textTertiary)
+                            .foregroundStyle(Tokens.textSecondary)
+                        Rectangle()
+                            .fill(Tokens.borderStrong.opacity(0.6))
+                            .frame(height: 1)
+                            .frame(width: 64)
+                        if let code = trip.flightCode {
+                            Text(code)
+                                .font(Tokens.captionStrong)
+                                .foregroundStyle(Tokens.accent)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text(trip.destinationIATA)
+                            .font(Tokens.displaySerif)
+                            .foregroundStyle(Tokens.textPrimary)
+                        Text(arrTime)
+                            .font(Tokens.mono)
+                            .foregroundStyle(Tokens.textSecondary)
                     }
                 }
-                Spacer(minLength: 0)
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(trip.destinationIATA)
-                        .font(Tokens.titleMedium)
-                        .foregroundStyle(Tokens.textPrimary)
-                    Text(arrTime)
-                        .font(Tokens.mono)
+
+                HStack(spacing: 6) {
+                    Ph.clock.bold.resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: 12, height: 12)
                         .foregroundStyle(Tokens.textSecondary)
+                    Text(deltaLabel)
+                        .font(Tokens.captionStrong)
+                        .foregroundStyle(Tokens.textPrimary)
                 }
+                .padding(.horizontal, Tokens.s3)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(.white.opacity(0.85)))
+                .overlay(Capsule().stroke(Tokens.border, lineWidth: 1))
             }
             .padding(.horizontal, Tokens.s5)
-
-            // TZ delta badge
-            HStack(spacing: 6) {
-                Ph.clock.bold.resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(width: 12, height: 12)
-                    .foregroundStyle(Tokens.textSecondary)
-                Text(deltaLabel)
-                    .font(Tokens.captionStrong)
-                    .foregroundStyle(Tokens.textPrimary)
-            }
-            .padding(.horizontal, Tokens.s3)
-            .padding(.vertical, 6)
-            .background(Capsule().fill(Tokens.bgElev1))
-            .overlay(Capsule().stroke(Tokens.border, lineWidth: 1))
-            .padding(.bottom, Tokens.s2)
+            .padding(.bottom, Tokens.s4)
+            .padding(.top, Tokens.s8)
         }
-        .onAppear { animate = true }
+        .frame(height: 240)
     }
 }
 
@@ -445,14 +429,19 @@ private struct HourStripView: View {
             ZStack(alignment: .topLeading) {
                 HourGrid(sideWidth: sideColumnWidth, day: day, hourStart: hourRange.start, hourCount: visibleHourCount)
 
-                // Flight visualization (vertical line with chevrons on dest-side column)
+                // Flight pill (prominent, center lane)
                 if flightSpansThisDay {
-                    FlightLineOverlay(
+                    FlightPill(
                         startY: y(for: flightStart),
                         endY: y(for: flightEnd),
-                        x: geo.size.width - sideColumnWidth + 4,
-                        isDeparture: trip.departureDate >= dayStart,
-                        isArrival: trip.arrivalDate <= dayEnd
+                        showTakeoff: trip.departureDate >= dayStart,
+                        showLanding: trip.arrivalDate <= dayEnd,
+                        flightLabel: flightPillLabel
+                    )
+                    .frame(width: Tokens.pillLaneWidth)
+                    .position(
+                        x: sideColumnWidth + timelineWidth / 2,
+                        y: (y(for: flightStart) + y(for: flightEnd)) / 2
                     )
                 }
 
@@ -482,6 +471,10 @@ private struct HourStripView: View {
             .frame(height: stripHeight)
         }
         .frame(height: stripHeight)
+    }
+
+    private var flightPillLabel: String {
+        trip.flightCode ?? "Flight"
     }
 
     private func y(for date: Date) -> CGFloat {
@@ -543,38 +536,55 @@ private struct HourStripView: View {
     }
 }
 
-// MARK: - Flight line overlay
+// MARK: - Flight pill (explicit, center-lane)
 
-private struct FlightLineOverlay: View {
+private struct FlightPill: View {
     let startY: CGFloat
     let endY: CGFloat
-    let x: CGFloat
-    let isDeparture: Bool
-    let isArrival: Bool
+    let showTakeoff: Bool
+    let showLanding: Bool
+    let flightLabel: String
+
+    private var height: CGFloat { max(60, endY - startY) }
 
     var body: some View {
-        ZStack(alignment: .top) {
-            // Vertical thin line between chevrons
-            Rectangle()
-                .fill(Tokens.textSecondary.opacity(0.5))
-                .frame(width: 1.2, height: max(0, endY - startY))
-                .position(x: x, y: (startY + endY) / 2)
+        let skyBlue = Color(red: 0.82, green: 0.88, blue: 0.96)
+        let skyStroke = Color(red: 0.55, green: 0.68, blue: 0.88)
 
-            if isDeparture {
-                Ph.caretDoubleDown.bold.resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(width: 14, height: 14)
-                    .foregroundStyle(Tokens.textSecondary)
-                    .position(x: x, y: startY + 6)
+        ZStack {
+            // Main pill body — sky blue striped
+            Capsule()
+                .fill(skyBlue)
+                .overlay(
+                    Capsule()
+                        .stroke(skyStroke, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                )
+                .frame(width: Tokens.pillLaneWidth, height: height)
+
+            VStack(spacing: 6) {
+                if showTakeoff {
+                    Ph.airplaneTakeoff.fill.resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: 18, height: 18)
+                        .foregroundStyle(skyStroke)
+                        .padding(.top, 6)
+                }
+                Spacer()
+                Text(flightLabel)
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .foregroundStyle(skyStroke)
+                    .rotationEffect(.degrees(-90))
+                    .fixedSize()
+                Spacer()
+                if showLanding {
+                    Ph.airplaneLanding.fill.resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: 18, height: 18)
+                        .foregroundStyle(skyStroke)
+                        .padding(.bottom, 6)
+                }
             }
-            if isArrival {
-                Ph.caretDoubleDown.bold.resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(width: 14, height: 14)
-                    .foregroundStyle(Tokens.textSecondary)
-                    .rotationEffect(.degrees(180))
-                    .position(x: x, y: endY - 6)
-            }
+            .frame(width: Tokens.pillLaneWidth, height: height)
         }
     }
 }
@@ -749,6 +759,8 @@ private struct ActionDetailSheet: View {
             return "Light before CBTmin delays your clock. To shift earlier (east), block evening and early-night light — sunglasses outside, dim screens."
         case .sleep:
             return "Sleeping during the target window gives the circadian system a stable dark period. You adapt ~3× faster than natural drift — if you sleep in the planned window."
+        case .nap:
+            return "A short in-flight nap (2–3h) during what will be nighttime at the destination helps pre-align your clock without disrupting your main sleep window."
         case .caffeineOK:
             return "Caffeine has a ~5–7h half-life. Strategic doses help you stay awake during the shifted schedule."
         case .caffeineAvoid:

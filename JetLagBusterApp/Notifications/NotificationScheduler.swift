@@ -66,6 +66,7 @@ final class NotificationScheduler {
     private func title(for action: PlanActionModel) -> String {
         switch action.kind {
         case .sleep: return "Sleep window opens"
+        case .nap: return "Nap time"
         case .seekLight: return "Seek bright light now"
         case .avoidLight: return "Dim the lights"
         case .caffeineOK: return "Caffeine window open"
@@ -80,6 +81,7 @@ final class NotificationScheduler {
         let until = f.string(from: action.endsAt)
         switch action.kind {
         case .sleep: return "Aim to sleep until \(until). Dark room, no screens."
+        case .nap: return "Quick nap until \(until). Eyemask on, cabin dark."
         case .seekLight: return "2-hour window until \(until). Outdoor light preferred."
         case .avoidLight: return "Stay in dim light until \(until). Sunglasses if outside."
         case .caffeineOK: return "Caffeine is fine until \(until)."

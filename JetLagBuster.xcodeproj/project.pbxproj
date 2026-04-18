@@ -27,6 +27,7 @@
 		B9F6DD207BDB2A89BF33FB2D /* DesignTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DC460E329A92B7ED159A476 /* DesignTokens.swift */; };
 		CAE23386B5455DE2F1681D7A /* ArraySafeSubscript.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DF3E834A8D382CC56662DA5 /* ArraySafeSubscript.swift */; };
 		D562BDED82B04CEBF4D35AA4 /* TripSetupWizard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74B90907F304397C1CB96922 /* TripSetupWizard.swift */; };
+		DE867CA8B2AE9A8BA5BC6C2F /* BrandLogo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40242173B4226BBCDAD6FABE /* BrandLogo.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -47,6 +48,7 @@
 		35940A10598298D136DF8BF6 /* PlanTimelineView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanTimelineView.swift; sourceTree = "<group>"; };
 		3B5069F3563998A5F4E01179 /* JetLagBusterWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = JetLagBusterWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		3B574217FD09FE8A82E75989 /* OnboardingFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingFlow.swift; sourceTree = "<group>"; };
+		40242173B4226BBCDAD6FABE /* BrandLogo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrandLogo.swift; sourceTree = "<group>"; };
 		43D0F8261EA74350AD638628 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		5DC460E329A92B7ED159A476 /* DesignTokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignTokens.swift; sourceTree = "<group>"; };
 		623A007CE350C4EE8A4EBE5E /* JetLagBusterTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = JetLagBusterTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -133,6 +135,7 @@
 			isa = PBXGroup;
 			children = (
 				89FE85311B838AADE86998BB /* ActionIcons.swift */,
+				40242173B4226BBCDAD6FABE /* BrandLogo.swift */,
 				5DC460E329A92B7ED159A476 /* DesignTokens.swift */,
 			);
 			path = Design;
@@ -399,6 +402,7 @@
 			files = (
 				6DFFF25C99D1BB2E65328D1E /* ActionIcons.swift in Sources */,
 				CAE23386B5455DE2F1681D7A /* ArraySafeSubscript.swift in Sources */,
+				DE867CA8B2AE9A8BA5BC6C2F /* BrandLogo.swift in Sources */,
 				ABFB1D1A239326B375B8B77A /* DemoSeeder.swift in Sources */,
 				B9F6DD207BDB2A89BF33FB2D /* DesignTokens.swift in Sources */,
 				3F1DFB8CBB3C0444C1D16B74 /* HomeScreen.swift in Sources */,
@@ -459,7 +463,7 @@
 				SDKROOT = iphoneos;
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Release;
 		};
@@ -643,7 +647,7 @@
 				SDKROOT = iphoneos;
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Debug;
 		};

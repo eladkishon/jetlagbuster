@@ -75,8 +75,8 @@ public enum Planner {
             let windowEnd = midFlight.addingTimeInterval(1.5 * 3600)
             if direction == .east {
                 actions.append(PlannedAction(
-                    kind: .sleep, startsAt: windowStart, endsAt: windowEnd,
-                    rationale: "Sleep during the flight — eyemask on, cabin dark — to help your body clock shift earlier."
+                    kind: .nap, startsAt: windowStart, endsAt: windowEnd,
+                    rationale: "In-flight nap — eyemask on, cabin dark — to help your body clock shift earlier."
                 ))
                 if profile.useCaffeine {
                     actions.append(PlannedAction(

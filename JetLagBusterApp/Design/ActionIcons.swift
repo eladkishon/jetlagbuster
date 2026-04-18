@@ -33,6 +33,7 @@ struct ActionIcon: View {
         switch kind {
         case .seekLight, .avoidLight: return Ph.sun.bold
         case .sleep: return Ph.moonStars.bold
+        case .nap: return Ph.bed.bold
         case .caffeineOK, .caffeineAvoid: return Ph.coffee.bold
         case .melatonin: return Ph.pill.bold
         }

@@ -2,6 +2,7 @@ import Foundation
 
 public enum ActionKind: String, Codable, CaseIterable, Sendable {
     case sleep
+    case nap            // short in-flight sleep / catnap
     case seekLight
     case avoidLight
     case caffeineOK
@@ -11,6 +12,7 @@ public enum ActionKind: String, Codable, CaseIterable, Sendable {
     public var displayName: String {
         switch self {
         case .sleep: return "Sleep"
+        case .nap: return "Nap"
         case .seekLight: return "Seek bright light"
         case .avoidLight: return "Avoid light"
         case .caffeineOK: return "Caffeine OK"
@@ -22,6 +24,7 @@ public enum ActionKind: String, Codable, CaseIterable, Sendable {
     public var sfSymbol: String {
         switch self {
         case .sleep: return "moon.stars.fill"
+        case .nap: return "moon.zzz.fill"
         case .seekLight: return "sun.max.fill"
         case .avoidLight: return "sun.max.trianglebadge.exclamationmark.fill"
         case .caffeineOK: return "cup.and.saucer.fill"
