@@ -36,6 +36,16 @@ struct HomeScreen: View {
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
+                if !activeTrips.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { showPlan = true } label: {
+                            Ph.calendarBlank.bold.resizable()
+                                .aspectRatio(contentMode: .fit)
+                                .frame(width: 22, height: 22)
+                                .foregroundStyle(Tokens.textSecondary)
+                        }
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showSettings = true } label: {
                         Ph.gear.bold.resizable()

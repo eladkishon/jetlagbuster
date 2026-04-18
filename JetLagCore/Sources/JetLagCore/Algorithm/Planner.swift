@@ -2,11 +2,13 @@ import Foundation
 
 public enum Planner {
 
-    public static let shiftPerDayHours: Double = 1.5
+    // Asymmetric shift rates based on published circadian research.
+    // East (phase advance) is biologically harder because the intrinsic period is ~24.2h.
+    // Refs: Eastman & Burgess 2009; Czeisler 1999.
+    public static let shiftPerDayEastHours: Double = 1.0
+    public static let shiftPerDayWestHours: Double = 1.75
     public static let maxPreTripDays = 3
     public static let noAdaptThresholdHours: Double = 3
-    public static let shortTripSkipThresholdHours: Double = 5
-    public static let shortTripDurationHours: Double = 48
 
     public static func generate(trip: TripInput, profile: ProfileInput) -> GeneratedPlan {
         guard let originTZ = TimeZone(identifier: trip.originTZ),
@@ -38,7 +40,8 @@ public enum Planner {
         // Any flight under 48h would otherwise trigger the skip for moderate shifts, which is wrong.
 
         let shiftSign: Double = (direction == .east) ? -1 : 1
-        let effectiveShiftPerDay = shiftPerDayHours * profile.chronotype.shiftMultiplier(eastward: direction == .east)
+        let baseShift = (direction == .east) ? shiftPerDayEastHours : shiftPerDayWestHours
+        let effectiveShiftPerDay = baseShift * profile.chronotype.shiftMultiplier(eastward: direction == .east)
         let preTripDays = min(Int(ceil(abs(delta) / effectiveShiftPerDay)), maxPreTripDays)
 
         var cal = Calendar(identifier: .gregorian)
@@ -162,54 +165,75 @@ public enum Planner {
         let wakeBase = CircadianMath.dateAtMinutes(wakeMinutes, onDay: refDay, timeZone: timeZone)
         let wakeTime = wakeBase <= bedTime ? wakeBase.addingTimeInterval(24 * 3600) : wakeBase
 
+        // CBTmin = wake − chronotype-adjusted offset (Khalsa 2003; Burgess & Eastman 2005).
+        // Light after CBTmin → advance (east); before CBTmin → delay (west).
+        let cbtMinOffset = profile.chronotype.cbtMinHoursBeforeWake
+        let cbtMin = wakeTime.addingTimeInterval(-cbtMinOffset * 3600)
+
         out.append(PlannedAction(
             kind: .sleep, startsAt: bedTime, endsAt: wakeTime,
             rationale: sleepRationale(phase: phase, direction: direction)
         ))
 
         if direction == .east {
+            // Seek light: 3h window starting at CBTmin (advances clock).
             out.append(PlannedAction(
                 kind: .seekLight,
-                startsAt: wakeTime, endsAt: wakeTime.addingTimeInterval(2 * 3600),
-                rationale: "Morning light after waking advances your body clock — the key cue going east."
+                startsAt: cbtMin, endsAt: cbtMin.addingTimeInterval(3 * 3600),
+                rationale: "Light after CBTmin (your circadian low point, ~2h before wake) advances your clock — the strongest eastward cue."
             ))
+            // Avoid light: 3h window ending at CBTmin (pre-CBTmin is the delay zone, so avoid it).
             out.append(PlannedAction(
                 kind: .avoidLight,
-                startsAt: bedTime.addingTimeInterval(-3 * 3600), endsAt: bedTime.addingTimeInterval(-1 * 3600),
-                rationale: "Dim the lights in the evening so your clock can drift earlier."
+                startsAt: cbtMin.addingTimeInterval(-3 * 3600), endsAt: cbtMin,
+                rationale: "Block light in the pre-CBTmin hours so your clock doesn't get pulled later."
             ))
             if profile.useMelatonin {
+                // Melatonin PRC advance peak: ~5h before target bedtime (Burgess 2010).
                 let m = bedTime.addingTimeInterval(-5 * 3600)
                 out.append(PlannedAction(
                     kind: .melatonin, startsAt: m, endsAt: m,
-                    rationale: "Low-dose melatonin (0.5 mg) ~5h before bedtime advances your clock."
+                    rationale: "0.5 mg fast-release melatonin, 5h before bedtime — matches the advance PRC peak."
                 ))
             }
         } else if direction == .west {
+            // Seek light: 3h window ending at CBTmin (pre-CBTmin = delay zone).
             out.append(PlannedAction(
                 kind: .seekLight,
-                startsAt: bedTime.addingTimeInterval(-3 * 3600), endsAt: bedTime.addingTimeInterval(-1 * 3600),
-                rationale: "Evening light delays your body clock — the key cue going west."
+                startsAt: cbtMin.addingTimeInterval(-3 * 3600), endsAt: cbtMin,
+                rationale: "Evening light before CBTmin delays your clock — the strongest westward cue."
             ))
+            // Avoid light: 3h window starting at CBTmin (post-CBTmin = advance zone, avoid for west).
             out.append(PlannedAction(
                 kind: .avoidLight,
-                startsAt: wakeTime, endsAt: wakeTime.addingTimeInterval(2 * 3600),
-                rationale: "Avoid bright morning light so your clock can drift later."
+                startsAt: cbtMin, endsAt: cbtMin.addingTimeInterval(3 * 3600),
+                rationale: "Block early-morning light so your clock doesn't get pulled earlier."
             ))
+            // Optional westward melatonin for large shifts (>8h): 0.5 mg on awakening.
+            if profile.useMelatonin && abs(shiftHours) >= 8 {
+                out.append(PlannedAction(
+                    kind: .melatonin, startsAt: wakeTime, endsAt: wakeTime,
+                    rationale: "0.5 mg melatonin on waking — helps delay your clock for large westward shifts."
+                ))
+            }
         }
 
         if profile.useCaffeine {
-            out.append(PlannedAction(
-                kind: .caffeineOK,
-                startsAt: wakeTime.addingTimeInterval(1 * 3600),
-                endsAt: wakeTime.addingTimeInterval(6 * 3600),
-                rationale: "Caffeine is fine within this window."
-            ))
+            // Caffeine OK: 1h after wake to 9h before bed (Burke 2015; ~5–7h half-life).
+            let caffOKEnd = bedTime.addingTimeInterval(-9 * 3600)
+            let caffOKStart = wakeTime.addingTimeInterval(1 * 3600)
+            if caffOKEnd > caffOKStart {
+                out.append(PlannedAction(
+                    kind: .caffeineOK,
+                    startsAt: caffOKStart, endsAt: caffOKEnd,
+                    rationale: "Caffeine is fine here — still well before your target bedtime."
+                ))
+            }
             out.append(PlannedAction(
                 kind: .caffeineAvoid,
-                startsAt: bedTime.addingTimeInterval(-9 * 3600),
-                endsAt: bedTime.addingTimeInterval(-1 * 3600),
-                rationale: "Avoid caffeine within 9 hours of your target bedtime."
+                startsAt: caffOKEnd,
+                endsAt: bedTime,
+                rationale: "Avoid caffeine within 9h of bedtime — it both delays your clock and disrupts deep sleep."
             ))
         }
 

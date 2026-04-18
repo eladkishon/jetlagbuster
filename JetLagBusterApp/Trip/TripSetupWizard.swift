@@ -49,6 +49,7 @@ struct TripSetupWizard: View {
     @State private var state: TripSetupState
     @FocusState private var focusedField: Bool
     @State private var noAdaptWarning: String?
+    @State private var isGenerating = false
     private let service = FlightLookupService()
     private let editingTrip: TripModel?
 
@@ -69,6 +70,11 @@ struct TripSetupWizard: View {
         NavigationStack {
             ZStack {
                 Tokens.bgBase.ignoresSafeArea()
+                if isGenerating {
+                    GeneratingOverlay()
+                        .transition(.opacity)
+                        .zIndex(100)
+                }
                 ScrollView {
                     VStack(alignment: .leading, spacing: Tokens.s4) {
                         switch state.mode {
@@ -553,45 +559,57 @@ struct TripSetupWizard: View {
             return
         }
 
-        // If editing an existing trip, clear its old actions first
-        if let existing = editingTrip {
-            NotificationScheduler.shared.clear(trip: existing)
-            for action in existing.actions {
-                modelContext.delete(action)
-            }
-            existing.originIATA = trip.originIATA
-            existing.originCity = trip.originCity
-            existing.originTZ = trip.originTZ
-            existing.destinationIATA = trip.destinationIATA
-            existing.destinationCity = trip.destinationCity
-            existing.destinationTZ = trip.destinationTZ
-            existing.departureDate = trip.departureDate
-            existing.arrivalDate = trip.arrivalDate
-            existing.flightCode = trip.flightCode
-            existing.airlineName = trip.airlineName
-            attach(plan: plan, to: existing)
-            do {
-                try modelContext.save()
-                Task { @MainActor in NotificationScheduler.shared.schedule(trip: existing) }
-                dismiss()
-            } catch {
-                state.searchError = "Couldn't save trip: \(error.localizedDescription)"
-            }
-            return
-        }
+        withAnimation(.easeIn(duration: 0.2)) { isGenerating = true }
+        // Give the overlay a minimum visible time so the user sees the loading UX
+        let start = Date()
+        let minDuration: TimeInterval = 2.2
 
-        modelContext.insert(trip)
-        attach(plan: plan, to: trip)
+        Task { @MainActor in
+            // If editing an existing trip, clear its old actions first
+            if let existing = editingTrip {
+                NotificationScheduler.shared.clear(trip: existing)
+                for action in existing.actions {
+                    modelContext.delete(action)
+                }
+                existing.originIATA = trip.originIATA
+                existing.originCity = trip.originCity
+                existing.originTZ = trip.originTZ
+                existing.destinationIATA = trip.destinationIATA
+                existing.destinationCity = trip.destinationCity
+                existing.destinationTZ = trip.destinationTZ
+                existing.departureDate = trip.departureDate
+                existing.arrivalDate = trip.arrivalDate
+                existing.flightCode = trip.flightCode
+                existing.airlineName = trip.airlineName
+                attach(plan: plan, to: existing)
+                do {
+                    try modelContext.save()
+                    NotificationScheduler.shared.schedule(trip: existing)
+                } catch {
+                    state.searchError = "Couldn't save trip: \(error.localizedDescription)"
+                    isGenerating = false
+                    return
+                }
+            } else {
+                modelContext.insert(trip)
+                attach(plan: plan, to: trip)
+                do {
+                    try modelContext.save()
+                    await NotificationScheduler.shared.requestAuthorizationIfNeeded()
+                    NotificationScheduler.shared.schedule(trip: trip)
+                } catch {
+                    state.searchError = "Couldn't save trip: \(error.localizedDescription)"
+                    isGenerating = false
+                    return
+                }
+            }
 
-        do {
-            try modelContext.save()
-            Task {
-                await NotificationScheduler.shared.requestAuthorizationIfNeeded()
-                NotificationScheduler.shared.schedule(trip: trip)
+            // Ensure overlay is visible for at least minDuration
+            let elapsed = Date().timeIntervalSince(start)
+            if elapsed < minDuration {
+                try? await Task.sleep(nanoseconds: UInt64((minDuration - elapsed) * 1_000_000_000))
             }
             dismiss()
-        } catch {
-            state.searchError = "Couldn't save trip: \(error.localizedDescription)"
         }
     }
 

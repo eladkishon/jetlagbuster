@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		0B2583070F58213EE71241CF /* GeneratingOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD795DF745BF5BF55149D437 /* GeneratingOverlay.swift */; };
 		0FE1F523A32BCE3B457AF982 /* PlanTimelineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35940A10598298D136DF8BF6 /* PlanTimelineView.swift */; };
 		23457987E751F498B3681D62 /* JetLagCore in Frameworks */ = {isa = PBXBuildFile; productRef = B9E318B536EBA9E7B2FBEEA1 /* JetLagCore */; };
 		24AE7ADE3BE7900F727C99FA /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C84068D436B74EBF447BC6DD /* SettingsView.swift */; };
@@ -57,6 +58,7 @@
 		8DF3E834A8D382CC56662DA5 /* ArraySafeSubscript.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArraySafeSubscript.swift; sourceTree = "<group>"; };
 		9B1735EC5373DFF67408D4C3 /* JetLagBuster.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = JetLagBuster.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AB7ED4C3DC74DAD3E811525F /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		AD795DF745BF5BF55149D437 /* GeneratingOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeneratingOverlay.swift; sourceTree = "<group>"; };
 		C84068D436B74EBF447BC6DD /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		CD33B7F61C0763C1F3977BEF /* WatchRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchRootView.swift; sourceTree = "<group>"; };
 		D9FC4F806B4E41DD63B1D7D9 /* JetLagBusterApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JetLagBusterApp.swift; sourceTree = "<group>"; };
@@ -137,6 +139,7 @@
 				89FE85311B838AADE86998BB /* ActionIcons.swift */,
 				40242173B4226BBCDAD6FABE /* BrandLogo.swift */,
 				5DC460E329A92B7ED159A476 /* DesignTokens.swift */,
+				AD795DF745BF5BF55149D437 /* GeneratingOverlay.swift */,
 			);
 			path = Design;
 			sourceTree = "<group>";
@@ -405,6 +408,7 @@
 				DE867CA8B2AE9A8BA5BC6C2F /* BrandLogo.swift in Sources */,
 				ABFB1D1A239326B375B8B77A /* DemoSeeder.swift in Sources */,
 				B9F6DD207BDB2A89BF33FB2D /* DesignTokens.swift in Sources */,
+				0B2583070F58213EE71241CF /* GeneratingOverlay.swift in Sources */,
 				3F1DFB8CBB3C0444C1D16B74 /* HomeScreen.swift in Sources */,
 				A825AC775A5DB389223C710D /* JetLagBusterApp.swift in Sources */,
 				4DF79F0100084ECDC14D7A78 /* NotificationScheduler.swift in Sources */,
@@ -449,7 +453,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = JetLagBusterApp/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
@@ -472,7 +476,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = JetLagBusterWatch/Info.plist;
 				MARKETING_VERSION = 1.0;
@@ -633,7 +637,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = JetLagBusterApp/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
@@ -673,7 +677,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = JetLagBusterWatch/Info.plist;
 				MARKETING_VERSION = 1.0;

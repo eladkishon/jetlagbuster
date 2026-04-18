@@ -1,0 +1,12 @@
+jetlagbuster is a free utility that generates a personalized jet lag timeline for a single upcoming trip. No account or login is required.
+
+Testing flow:
+1. Launch the app. Complete onboarding (bedtime, wake time, chronotype, caffeine/melatonin toggles).
+2. Tap "Plan a trip".
+3. Enter two 3-letter IATA codes (e.g., JFK and LHR), pick a date 3+ days out, tap "Find my flight".
+4. Select any returned flight, then tap "Generate plan".
+5. The Home screen shows the next action; tap the calendar icon top right to see the full day-by-day timeline.
+
+Flight lookup uses a public Supabase edge function that wraps the Kiwi Tequila API for direct-flight data. If a route has no direct flights in the index, users can switch to manual entry (airport codes + departure/arrival datetimes).
+
+No external accounts, services, or server-side data are required. All user data stays on-device in SwiftData.

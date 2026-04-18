@@ -1,0 +1,43 @@
+jetlagbuster is a science-backed jet lag app that gives you a personalized, day-by-day plan to shift your body clock before you fly — so you land ready to work, sightsee, or sleep.
+
+HOW IT WORKS
+
+Tell us your flight (or just the route and date) and your typical sleep schedule. We calculate the exact time-zone shift, anchor your circadian low point (CBTmin), and generate a timeline of five precisely-timed actions across the days leading up to departure, the flight itself, and your first days at the destination:
+
+• Sleep / nap / optional-rest windows
+• Seek bright light (mornings or evenings, depending on direction)
+• Avoid light (sunglasses, dim screens)
+• Caffeine OK and caffeine-avoid windows
+• Low-dose (0.5 mg) melatonin at the right moment
+
+THE SCIENCE
+
+Our algorithm is built on the light phase-response curve established by Khalsa, Czeisler, Lockley and Eastman — the same peer-reviewed research Timeshifter cites. Light after CBTmin advances your clock; light before CBTmin delays it. Low-dose melatonin five hours before target bedtime matches the advance PRC peak. Caffeine has its own phase-delaying PRC and a long tail, so we schedule it around your shifted bedtime.
+
+Natural drift is about one hour per day. With correctly-timed light, sleep and chemistry, you can shift up to ~1 hour/day east or ~1.75 hours/day west — roughly 3× faster.
+
+SMART FLIGHT SEARCH
+
+Type "BA 286" and we'll find your flight. Or enter IATA codes like "JFK" and "LHR" and pick a date. Can't find a direct flight? Switch to manual entry — takes five seconds.
+
+CHRONOTYPE-AWARE
+
+Early bird? Night owl? We ask once during setup and tune the shift rate and CBTmin offset to your natural tendencies.
+
+PRIVACY-FIRST
+
+Everything stays on your device. No sign-up. No account. No trackers. No ads. Your trips, sleep schedule, and notifications live locally in the Apple-provided SwiftData store.
+
+DARK-TO-LIGHT TIMELINE
+
+The Plan screen shows a dual-clock vertical timeline — origin time on the left, destination time on the right — with color-coded pills for each action and a dedicated flight lane with takeoff/landing icons. Every action expands to a detail sheet explaining why it's there.
+
+DESIGNED FOR iOS 26
+
+Built from scratch on SwiftUI with iOS 26 Liquid Glass materials, rounded editorial typography and a cream, circadian-inspired palette. Local notifications remind you at each action time. Free — no ads, no subscription, no upsells.
+
+JetLagBuster is for anyone who's sick of losing three days to jet lag on every trip. Short hops (under 3 time zones) are automatically flagged as "no plan needed" so you don't get spurious advice.
+
+TL;DR
+
+Enter your flight → get a personalized day-by-day plan → follow the notifications → land already adapted. That's it.
