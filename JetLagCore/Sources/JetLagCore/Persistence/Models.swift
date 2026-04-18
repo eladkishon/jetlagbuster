@@ -7,6 +7,7 @@ import SwiftData
 public final class UserProfileModel {
     public var habitualBedtimeMinutes: Int
     public var habitualWaketimeMinutes: Int
+    public var chronotypeRaw: String = Chronotype.neutral.rawValue
     public var age: Int
     public var sexRaw: String
     public var useCaffeine: Bool
@@ -18,9 +19,15 @@ public final class UserProfileModel {
         set { sexRaw = newValue.rawValue }
     }
 
+    public var chronotype: Chronotype {
+        get { Chronotype(rawValue: chronotypeRaw) ?? .neutral }
+        set { chronotypeRaw = newValue.rawValue }
+    }
+
     public init(
         habitualBedtimeMinutes: Int = 23 * 60,
         habitualWaketimeMinutes: Int = 7 * 60,
+        chronotype: Chronotype = .neutral,
         age: Int = 30,
         sex: BiologicalSex = .unspecified,
         useCaffeine: Bool = true,
@@ -29,6 +36,7 @@ public final class UserProfileModel {
     ) {
         self.habitualBedtimeMinutes = habitualBedtimeMinutes
         self.habitualWaketimeMinutes = habitualWaketimeMinutes
+        self.chronotypeRaw = chronotype.rawValue
         self.age = age
         self.sexRaw = sex.rawValue
         self.useCaffeine = useCaffeine
@@ -40,6 +48,7 @@ public final class UserProfileModel {
         ProfileInput(
             habitualBedtimeMinutes: habitualBedtimeMinutes,
             habitualWaketimeMinutes: habitualWaketimeMinutes,
+            chronotype: chronotype,
             age: age, sex: sex,
             useCaffeine: useCaffeine, useMelatonin: useMelatonin
         )

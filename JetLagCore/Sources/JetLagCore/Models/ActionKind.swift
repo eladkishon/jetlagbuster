@@ -44,3 +44,49 @@ public enum BiologicalSex: String, Codable, CaseIterable, Sendable {
         }
     }
 }
+
+/// Simplified chronotype — affects how the clock shifts (larks advance faster east;
+/// owls delay faster west). We map to a bias in shiftPerDay and CBTmin estimate.
+public enum Chronotype: String, Codable, CaseIterable, Sendable {
+    case earlyBird      // lark — prefers earlier bedtime/wake
+    case neutral
+    case nightOwl       // owl — prefers later bedtime/wake
+
+    public var displayName: String {
+        switch self {
+        case .earlyBird: return "Early bird"
+        case .neutral: return "Neutral"
+        case .nightOwl: return "Night owl"
+        }
+    }
+
+    public var subtitle: String {
+        switch self {
+        case .earlyBird: return "I'm up with the sun"
+        case .neutral: return "Average schedule"
+        case .nightOwl: return "I come alive at night"
+        }
+    }
+
+    /// Bias applied to CBTmin offset from wake. Larks have earlier CBTmin, owls later.
+    /// Standard is 2.5h before wake; larks ~3h, owls ~2h.
+    public var cbtMinHoursBeforeWake: Double {
+        switch self {
+        case .earlyBird: return 3.0
+        case .neutral: return 2.5
+        case .nightOwl: return 2.0
+        }
+    }
+
+    /// Shift per day bias. Larks advance (east) more easily; owls delay (west) more easily.
+    /// Returns a multiplier ∈ [0.8, 1.2] applied to base 1.5h/day.
+    public func shiftMultiplier(eastward: Bool) -> Double {
+        switch (self, eastward) {
+        case (.earlyBird, true): return 1.15   // larks good at advancing
+        case (.earlyBird, false): return 0.85
+        case (.nightOwl, true): return 0.85    // owls struggle to advance
+        case (.nightOwl, false): return 1.15
+        case (.neutral, _): return 1.0
+        }
+    }
+}

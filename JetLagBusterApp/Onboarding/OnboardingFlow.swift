@@ -6,9 +6,11 @@ import PhosphorSwift
 struct OnboardingFlow: View {
     @Environment(\.modelContext) private var modelContext
     @State private var step = 0
+    private let totalSteps = 4
 
     @State private var bedtime: Date = defaultTime(hour: 23)
     @State private var waketime: Date = defaultTime(hour: 7)
+    @State private var chronotype: Chronotype = .neutral
     @State private var useCaffeine = true
     @State private var useMelatonin = true
 
@@ -20,7 +22,8 @@ struct OnboardingFlow: View {
                 TabView(selection: $step) {
                     welcomeStep.tag(0)
                     sleepStep.tag(1)
-                    preferencesStep.tag(2)
+                    chronotypeStep.tag(2)
+                    preferencesStep.tag(3)
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
                 .animation(.easeInOut, value: step)
@@ -34,7 +37,7 @@ struct OnboardingFlow: View {
 
     private var progressBar: some View {
         HStack(spacing: Tokens.s2) {
-            ForEach(0..<3, id: \.self) { i in
+            ForEach(0..<totalSteps, id: \.self) { i in
                 Capsule()
                     .fill(i <= step ? Tokens.accent : Tokens.border)
                     .frame(height: 3)
@@ -100,6 +103,71 @@ struct OnboardingFlow: View {
         }
         .padding(.horizontal, Tokens.s5)
         .padding(.top, Tokens.s4)
+    }
+
+    private var chronotypeStep: some View {
+        VStack(alignment: .leading, spacing: Tokens.s6) {
+            header("What's your rhythm?", "Used to tune how quickly we shift your clock east vs. west.")
+
+            VStack(spacing: Tokens.s3) {
+                ForEach(Chronotype.allCases, id: \.self) { type in
+                    chronotypeOption(type)
+                }
+            }
+
+            Spacer()
+        }
+        .padding(.horizontal, Tokens.s5)
+        .padding(.top, Tokens.s4)
+    }
+
+    private func chronotypeOption(_ type: Chronotype) -> some View {
+        let isSelected = chronotype == type
+        let icon: Image = {
+            switch type {
+            case .earlyBird: return Ph.sunHorizon.bold
+            case .neutral: return Ph.circleHalf.bold
+            case .nightOwl: return Ph.moonStars.bold
+            }
+        }()
+        return Button {
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                chronotype = type
+            }
+        } label: {
+            HStack(spacing: Tokens.s3) {
+                icon.resizable().aspectRatio(contentMode: .fit)
+                    .frame(width: 24, height: 24)
+                    .foregroundStyle(isSelected ? Tokens.accent : Tokens.textTertiary)
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(isSelected ? Tokens.accentSoft : Tokens.border))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(type.displayName)
+                        .font(Tokens.headline)
+                        .foregroundStyle(Tokens.textPrimary)
+                    Text(type.subtitle)
+                        .font(Tokens.caption)
+                        .foregroundStyle(Tokens.textTertiary)
+                }
+                Spacer()
+                if isSelected {
+                    Ph.checkCircle.fill.resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: 22, height: 22)
+                        .foregroundStyle(Tokens.accent)
+                }
+            }
+            .padding(Tokens.s4)
+            .background(
+                RoundedRectangle(cornerRadius: Tokens.radiusLarge, style: .continuous)
+                    .fill(isSelected ? Tokens.accentSoft.opacity(0.5) : Tokens.bgElev1)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: Tokens.radiusLarge, style: .continuous)
+                    .stroke(isSelected ? Tokens.accent : Tokens.border, lineWidth: isSelected ? 1.5 : 1)
+            )
+        }
+        .buttonStyle(.plain)
     }
 
     private var preferencesStep: some View {
@@ -187,8 +255,8 @@ struct OnboardingFlow: View {
                 Button("Back") { step = max(0, step - 1) }
                     .buttonStyle(GlassSecondaryButtonStyle())
             }
-            Button(step == 2 ? "Get started" : "Continue") {
-                if step < 2 {
+            Button(step == totalSteps - 1 ? "Get started" : "Continue") {
+                if step < totalSteps - 1 {
                     step += 1
                 } else {
                     saveProfile()
@@ -204,6 +272,7 @@ struct OnboardingFlow: View {
         let profile = UserProfileModel(
             habitualBedtimeMinutes: bedMinutes,
             habitualWaketimeMinutes: wakeMinutes,
+            chronotype: chronotype,
             age: 30,
             sex: .unspecified,
             useCaffeine: useCaffeine,

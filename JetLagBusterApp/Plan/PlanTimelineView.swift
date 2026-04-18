@@ -16,7 +16,7 @@ struct PlanTimelineView: View {
                 content
             }
         }
-        .navigationTitle(trip.originCity)
+        .navigationTitle(trip.destinationCity)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Tokens.bgBase, for: .navigationBar)
         .sheet(item: $selected) { action in
@@ -36,7 +36,7 @@ struct PlanTimelineView: View {
             Text("No plan needed")
                 .font(Tokens.title)
                 .foregroundStyle(Tokens.textPrimary)
-            Text("Your destination is close enough to home that jet lag shouldn't hit you. Stay on your usual schedule.")
+            Text("Your destination is close enough to home that jet lag shouldn't hit you.")
                 .font(Tokens.body)
                 .foregroundStyle(Tokens.textSecondary)
                 .multilineTextAlignment(.center)
@@ -45,38 +45,28 @@ struct PlanTimelineView: View {
     }
 
     private var content: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(spacing: 0, pinnedViews: []) {
-                    CloudsHeader(originCity: trip.originCity, destCity: trip.destinationCity)
-                        .padding(.bottom, Tokens.s2)
+        ScrollView {
+            LazyVStack(spacing: 0, pinnedViews: []) {
+                TripSummaryHeader(trip: trip)
+                    .padding(.bottom, Tokens.s2)
 
-                    ForEach(dayModelsWithActions, id: \.0.date) { day, actions in
-                        DayBandRow(day: day)
-                            .id(day.date)
-                        HourStripView(
-                            day: day,
-                            actions: actions,
-                            now: now,
-                            onTap: { selected = $0 }
-                        )
-                    }
-                }
-                .padding(.bottom, Tokens.s12)
-            }
-            .onAppear {
-                let target = firstInterestingDay
-                if let target {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                        withAnimation { proxy.scrollTo(target.date, anchor: .top) }
-                    }
+                ForEach(dayModelsWithActions, id: \.0.date) { day, actions in
+                    DayBandRow(day: day, trip: trip)
+                        .id(day.date)
+                    HourStripView(
+                        day: day,
+                        trip: trip,
+                        actions: actions,
+                        now: now,
+                        onTap: { selected = $0 }
+                    )
                 }
             }
+            .padding(.bottom, Tokens.s12)
         }
     }
 
     private var firstInterestingDay: DayModel? {
-        // Prefer today if it has actions; otherwise first day with actions.
         if let today = dayModelsWithActions.first(where: { Calendar.current.isDateInToday($0.0.date) }) {
             return today.0
         }
@@ -86,13 +76,12 @@ struct PlanTimelineView: View {
     // MARK: - Day assembly
 
     struct DayModel: Hashable {
-        let date: Date                  // local start-of-day in displayTZ
-        let displayTZ: TimeZone         // origin TZ pre-arrival, destination TZ post
-        let destTZ: TimeZone            // always the destination TZ
+        let date: Date
+        let displayTZ: TimeZone
+        let destTZ: TimeZone
         let isPostArrival: Bool
     }
 
-    /// Groups actions into their display day, skipping empty days.
     var dayModelsWithActions: [(DayModel, [PlanActionModel])] {
         let originTZ = TimeZone(identifier: trip.originTZ) ?? .current
         let destTZ = TimeZone(identifier: trip.destinationTZ) ?? .current
@@ -102,14 +91,22 @@ struct PlanTimelineView: View {
         struct Bucket { let model: DayModel; var actions: [PlanActionModel] }
         var map: [String: Bucket] = [:]
 
+        func registerDay(day: Date, tz: TimeZone, isPost: Bool) {
+            let key = "\(tz.identifier)|\(Int(day.timeIntervalSince1970))"
+            if map[key] == nil {
+                map[key] = Bucket(
+                    model: DayModel(date: day, displayTZ: tz, destTZ: destTZ, isPostArrival: isPost),
+                    actions: []
+                )
+            }
+        }
+
         for action in trip.actions {
-            // Decide display TZ based on midpoint vs arrival.
             let mid = Date(timeIntervalSince1970: (action.startsAt.timeIntervalSince1970 + action.endsAt.timeIntervalSince1970) / 2)
             let isPost = mid >= trip.arrivalDate
             let tz = isPost ? destTZ : originTZ
             let cal = isPost ? destCal : originCal
 
-            // Emit on every local day the action overlaps (so cross-midnight sleep appears on both).
             let startDay = cal.startOfDay(for: action.startsAt)
             let endDay = cal.startOfDay(for: action.endsAt)
             var day = startDay
@@ -127,86 +124,221 @@ struct PlanTimelineView: View {
             }
         }
 
+        // Ensure the flight day(s) are represented even if no actions fall on them exactly.
+        let depDay = originCal.startOfDay(for: trip.departureDate)
+        registerDay(day: depDay, tz: originTZ, isPost: false)
+        let arrDay = destCal.startOfDay(for: trip.arrivalDate)
+        registerDay(day: arrDay, tz: destTZ, isPost: true)
+
         return map.values
             .map { ($0.model, $0.actions.sorted { $0.startsAt < $1.startsAt }) }
             .sorted { $0.0.date < $1.0.date }
     }
 }
 
-// MARK: - Clouds header
+// MARK: - Trip Summary Header (with animated airplane)
 
-private struct CloudsHeader: View {
-    let originCity: String
-    let destCity: String
+private struct TripSummaryHeader: View {
+    let trip: TripModel
+
+    @State private var animate = false
+
+    private var signedDeltaHours: Double {
+        guard let originTZ = TimeZone(identifier: trip.originTZ),
+              let destTZ = TimeZone(identifier: trip.destinationTZ) else { return 0 }
+        return CircadianMath.signedDelta(
+            originTZ: originTZ, destinationTZ: destTZ,
+            departureDate: trip.departureDate, arrivalDate: trip.arrivalDate
+        )
+    }
+
+    private var deltaLabel: String {
+        let h = Int(signedDeltaHours.rounded())
+        if abs(h) < 1 { return "No shift" }
+        return "\(h > 0 ? "+" : "")\(h)h \(h > 0 ? "east" : "west")"
+    }
+
+    private var flightDuration: String {
+        let secs = Int(trip.arrivalDate.timeIntervalSince(trip.departureDate))
+        let h = secs / 3600
+        let m = (secs % 3600) / 60
+        if m == 0 { return "\(h)h" }
+        return "\(h)h \(m)m"
+    }
+
+    private var depTime: String {
+        let f = DateFormatter(); f.dateFormat = "HH:mm"
+        f.timeZone = TimeZone(identifier: trip.originTZ) ?? .current
+        return f.string(from: trip.departureDate)
+    }
+
+    private var arrTime: String {
+        let f = DateFormatter(); f.dateFormat = "HH:mm"
+        f.timeZone = TimeZone(identifier: trip.destinationTZ) ?? .current
+        return f.string(from: trip.arrivalDate)
+    }
+
+    private var depDate: String {
+        let f = DateFormatter(); f.dateFormat = "MMM d"
+        f.timeZone = TimeZone(identifier: trip.originTZ) ?? .current
+        return f.string(from: trip.departureDate)
+    }
 
     var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: [Tokens.bgBase, Color(red: 0.88, green: 0.89, blue: 0.93)],
-                startPoint: .top, endPoint: .bottom
-            )
-            .frame(height: 160)
+        VStack(spacing: Tokens.s3) {
+            // Clouds + animated plane band
+            ZStack {
+                LinearGradient(
+                    colors: [Tokens.bgBase, Color(red: 0.88, green: 0.90, blue: 0.95)],
+                    startPoint: .top, endPoint: .bottom
+                )
 
-            // Clouds
-            HStack {
-                Capsule()
-                    .fill(.white)
-                    .frame(width: 120, height: 24)
-                    .offset(x: -16, y: -12)
-                Spacer()
-                Capsule()
-                    .fill(.white)
-                    .frame(width: 90, height: 20)
-                    .offset(x: 0, y: 30)
+                HStack {
+                    CloudShape()
+                        .fill(.white)
+                        .frame(width: 110, height: 22)
+                        .offset(x: -12, y: -20)
+                    Spacer()
+                    CloudShape()
+                        .fill(.white)
+                        .frame(width: 80, height: 18)
+                        .offset(x: 8, y: 22)
+                }
+                .padding(.horizontal, Tokens.s4)
+
+                GeometryReader { geo in
+                    FlightPath()
+                        .stroke(Tokens.textTertiary.opacity(0.55), style: StrokeStyle(lineWidth: 1.6, lineCap: .round, dash: [2, 6]))
+                        .frame(width: geo.size.width - 48, height: geo.size.height - 24)
+                        .offset(x: 24, y: 12)
+
+                    AirplaneIllustration()
+                        .fill(Tokens.textPrimary)
+                        .frame(width: 28, height: 28)
+                        .offset(
+                            x: animate ? (geo.size.width - 60) : 24,
+                            y: animate ? geo.size.height * 0.22 : geo.size.height * 0.62
+                        )
+                        .rotationEffect(.degrees(animate ? -20 : -10), anchor: .center)
+                        .animation(
+                            .easeInOut(duration: 6)
+                                .repeatForever(autoreverses: true),
+                            value: animate
+                        )
+                }
+                .frame(height: 100)
             }
-            .padding(.horizontal, Tokens.s4)
+            .frame(height: 100)
 
-            // Dotted flight path
-            FlightPath()
-                .stroke(Tokens.textTertiary.opacity(0.5), style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [2, 6]))
-                .frame(height: 120)
-                .padding(.horizontal, Tokens.s8)
+            // Summary row
+            HStack(spacing: Tokens.s3) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(trip.originIATA)
+                        .font(Tokens.titleMedium)
+                        .foregroundStyle(Tokens.textPrimary)
+                    Text(depTime)
+                        .font(Tokens.mono)
+                        .foregroundStyle(Tokens.textSecondary)
+                }
+                Spacer(minLength: 0)
+                VStack(spacing: 2) {
+                    Text(flightDuration)
+                        .font(Tokens.captionStrong)
+                        .foregroundStyle(Tokens.textSecondary)
+                    Rectangle()
+                        .fill(Tokens.borderStrong)
+                        .frame(height: 1)
+                        .frame(width: 70)
+                    if let code = trip.flightCode {
+                        Text(code)
+                            .font(Tokens.captionStrong)
+                            .foregroundStyle(Tokens.accent)
+                    } else {
+                        Text(depDate)
+                            .font(Tokens.caption)
+                            .foregroundStyle(Tokens.textTertiary)
+                    }
+                }
+                Spacer(minLength: 0)
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(trip.destinationIATA)
+                        .font(Tokens.titleMedium)
+                        .foregroundStyle(Tokens.textPrimary)
+                    Text(arrTime)
+                        .font(Tokens.mono)
+                        .foregroundStyle(Tokens.textSecondary)
+                }
+            }
+            .padding(.horizontal, Tokens.s5)
+
+            // TZ delta badge
+            HStack(spacing: 6) {
+                Ph.clock.bold.resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: 12, height: 12)
+                    .foregroundStyle(Tokens.textSecondary)
+                Text(deltaLabel)
+                    .font(Tokens.captionStrong)
+                    .foregroundStyle(Tokens.textPrimary)
+            }
+            .padding(.horizontal, Tokens.s3)
+            .padding(.vertical, 6)
+            .background(Capsule().fill(Tokens.bgElev1))
+            .overlay(Capsule().stroke(Tokens.border, lineWidth: 1))
+            .padding(.bottom, Tokens.s2)
         }
-        .frame(height: 160)
+        .onAppear { animate = true }
     }
 }
 
 private struct FlightPath: Shape {
     func path(in rect: CGRect) -> Path {
         var p = Path()
-        p.move(to: CGPoint(x: 0, y: rect.height * 0.7))
+        p.move(to: CGPoint(x: 0, y: rect.height * 0.75))
         p.addQuadCurve(
             to: CGPoint(x: rect.width, y: rect.height * 0.25),
-            control: CGPoint(x: rect.width * 0.5, y: rect.height * 0.0)
+            control: CGPoint(x: rect.width * 0.5, y: 0)
         )
         return p
     }
 }
 
-// MARK: - Day band (with diagonal hatching)
+// MARK: - Day band
 
 private struct DayBandRow: View {
     let day: PlanTimelineView.DayModel
+    let trip: TripModel
 
     var body: some View {
         HStack {
             Text(dayLabel)
-                .font(Tokens.label)
-                .foregroundStyle(Tokens.textSecondary)
+                .font(Tokens.captionStrong)
+                .foregroundStyle(Tokens.textPrimary)
             Spacer()
+            if let marker = specialMarker {
+                HStack(spacing: 4) {
+                    marker.icon
+                        .resizable().aspectRatio(contentMode: .fit)
+                        .frame(width: 12, height: 12)
+                    Text(marker.label)
+                }
+                .font(Tokens.caption)
+                .foregroundStyle(Tokens.textSecondary)
+            }
+            Spacer(minLength: 0)
             Text(destLabel)
-                .font(Tokens.label)
+                .font(Tokens.captionStrong)
                 .foregroundStyle(Tokens.textTertiary)
         }
         .padding(.horizontal, Tokens.s4)
-        .padding(.vertical, Tokens.s2)
+        .padding(.vertical, 10)
         .frame(maxWidth: .infinity)
         .background(
             ZStack {
                 Tokens.bgBand
                 HatchPattern()
                     .fill(Tokens.bgHatch)
-                    .opacity(0.35)
+                    .opacity(0.4)
             }
         )
     }
@@ -219,14 +351,35 @@ private struct DayBandRow: View {
     }
 
     private var destLabel: String {
-        // Show the destination city + its current clock time at the local day start.
-        let timeFormatter = DateFormatter()
-        timeFormatter.dateFormat = "h a"
-        timeFormatter.timeZone = day.destTZ
-        return "\(destCityShort) \(timeFormatter.string(from: day.date))"
+        let f = DateFormatter()
+        f.dateFormat = "h a"
+        f.timeZone = day.destTZ
+        return "\(destCity) \(f.string(from: day.date))"
     }
 
-    private var destCityShort: String { "" } // Filled by the parent if needed
+    private var destCity: String {
+        trip.destinationCity
+            .split(separator: " ").first.map(String.init) ?? trip.destinationIATA
+    }
+
+    struct Marker { let icon: Image; let label: String }
+
+    private var specialMarker: Marker? {
+        let cal = Calendar(identifier: .gregorian)
+        var originCal = cal; originCal.timeZone = TimeZone(identifier: trip.originTZ) ?? .current
+        var destCal = cal; destCal.timeZone = TimeZone(identifier: trip.destinationTZ) ?? .current
+
+        let depDay = originCal.startOfDay(for: trip.departureDate)
+        let arrDay = destCal.startOfDay(for: trip.arrivalDate)
+
+        if day.date == depDay && !day.isPostArrival {
+            return Marker(icon: Ph.airplaneTakeoff.bold, label: "Departure")
+        }
+        if day.date == arrDay && day.isPostArrival {
+            return Marker(icon: Ph.airplaneLanding.bold, label: "Arrival")
+        }
+        return nil
+    }
 }
 
 private struct HatchPattern: Shape {
@@ -237,40 +390,54 @@ private struct HatchPattern: Shape {
         while x < rect.width {
             p.move(to: CGPoint(x: x, y: rect.height))
             p.addLine(to: CGPoint(x: x + rect.height, y: 0))
-            p.closeSubpath()
-            p.move(to: CGPoint(x: x + 1, y: rect.height))
-            p.addLine(to: CGPoint(x: x + 1 + rect.height, y: 0))
             x += spacing
         }
         return p.strokedPath(StrokeStyle(lineWidth: 1))
     }
 }
 
-// MARK: - Hour strip (single day vertical timeline)
+// MARK: - Hour strip with flight visualization
 
 private struct HourStripView: View {
     let day: PlanTimelineView.DayModel
+    let trip: TripModel
     let actions: [PlanActionModel]
     let now: Date
     let onTap: (PlanActionModel) -> Void
 
     private let sideColumnWidth: CGFloat = 54
 
-    // Visible hour range — show only hours with actions ±1 hour.
     private var hourRange: (start: Int, end: Int) {
         let dayStart = day.date
-        if actions.isEmpty { return (8, 22) }
-
+        var candidates: [Int] = []
         let hourOf = { (d: Date) -> Int in
             Int((max(d, dayStart).timeIntervalSince(dayStart) / 3600).rounded(.down))
         }
-        let starts = actions.map { hourOf($0.startsAt) }.min() ?? 0
-        let ends = actions.map { hourOf($0.endsAt) + 1 }.max() ?? 24
-        return (max(0, starts - 1), min(24, ends + 1))
+        for a in actions {
+            candidates.append(hourOf(a.startsAt))
+            candidates.append(hourOf(a.endsAt) + 1)
+        }
+        // If this day contains the flight, include flight hours too
+        if flightSpansThisDay {
+            candidates.append(hourOf(flightStart))
+            candidates.append(hourOf(flightEnd) + 1)
+        }
+        if candidates.isEmpty { return (8, 22) }
+        let low = max(0, (candidates.min() ?? 0) - 1)
+        let high = min(24, (candidates.max() ?? 24) + 1)
+        return (low, high)
     }
 
     private var visibleHourCount: Int { hourRange.end - hourRange.start }
     private var stripHeight: CGFloat { CGFloat(visibleHourCount) * Tokens.hourHeight }
+
+    private var dayStart: Date { day.date }
+    private var dayEnd: Date { dayStart.addingTimeInterval(24 * 3600) }
+    private var flightStart: Date { max(trip.departureDate, dayStart) }
+    private var flightEnd: Date { min(trip.arrivalDate, dayEnd) }
+    private var flightSpansThisDay: Bool {
+        trip.departureDate < dayEnd && trip.arrivalDate > dayStart
+    }
 
     var body: some View {
         GeometryReader { geo in
@@ -278,6 +445,18 @@ private struct HourStripView: View {
             ZStack(alignment: .topLeading) {
                 HourGrid(sideWidth: sideColumnWidth, day: day, hourStart: hourRange.start, hourCount: visibleHourCount)
 
+                // Flight visualization (vertical line with chevrons on dest-side column)
+                if flightSpansThisDay {
+                    FlightLineOverlay(
+                        startY: y(for: flightStart),
+                        endY: y(for: flightEnd),
+                        x: geo.size.width - sideColumnWidth + 4,
+                        isDeparture: trip.departureDate >= dayStart,
+                        isArrival: trip.arrivalDate <= dayEnd
+                    )
+                }
+
+                // Action pills
                 ForEach(actionsForDay) { pillModel in
                     ActionPill(pillModel: pillModel, onTap: { onTap(pillModel.action) })
                         .frame(width: Tokens.pillLaneWidth)
@@ -287,9 +466,10 @@ private struct HourStripView: View {
                         )
                 }
 
+                // Now line
                 if let y = nowLineY {
                     Rectangle()
-                        .fill(Tokens.accent)
+                        .fill(Tokens.accent.opacity(0.8))
                         .frame(height: 1.5)
                         .frame(maxWidth: .infinity)
                         .position(x: geo.size.width / 2, y: y)
@@ -304,7 +484,11 @@ private struct HourStripView: View {
         .frame(height: stripHeight)
     }
 
-    // MARK: - Pill model
+    private func y(for date: Date) -> CGFloat {
+        let clamped = min(max(date, dayStart), dayEnd)
+        let hour = clamped.timeIntervalSince(dayStart) / 3600
+        return CGFloat(hour - Double(hourRange.start)) * Tokens.hourHeight
+    }
 
     struct PillModel: Identifiable {
         let id: String
@@ -317,16 +501,11 @@ private struct HourStripView: View {
     }
 
     private var actionsForDay: [PillModel] {
-        let dayStart = day.date
-        let dayEnd = dayStart.addingTimeInterval(24 * 3600)
-        let visible = actions
-
-        // Two lanes: left (-offset) and right (+offset). Assign to reduce overlap.
         var placed: [(PlanActionModel, CGFloat)] = []
         var left: [(Date, Date)] = []
         var right: [(Date, Date)] = []
 
-        for action in visible.sorted(by: { $0.startsAt < $1.startsAt }) {
+        for action in actions.sorted(by: { $0.startsAt < $1.startsAt }) {
             let span = (max(action.startsAt, dayStart), min(action.endsAt, dayEnd))
             let overlapsLeft = left.contains { !(span.1 <= $0.0 || span.0 >= $0.1) }
             let overlapsRight = right.contains { !(span.1 <= $0.0 || span.0 >= $0.1) }
@@ -339,39 +518,64 @@ private struct HourStripView: View {
                 offset = (Tokens.pillLaneWidth/2 + 4)
                 right.append(span)
             } else {
-                // Both lanes occupied — stack in right lane anyway
                 offset = (Tokens.pillLaneWidth/2 + 4)
                 right.append(span)
             }
             placed.append((action, offset))
         }
 
-        let hourStart = hourRange.start
         return placed.map { action, offset in
-            let s = max(action.startsAt, dayStart)
-            let e = min(action.endsAt, dayEnd)
-            let sHour = s.timeIntervalSince(dayStart) / 3600
-            let eHour = e.timeIntervalSince(dayStart) / 3600
-            let yStart = CGFloat(sHour - Double(hourStart)) * Tokens.hourHeight
-            let yEnd = CGFloat(eHour - Double(hourStart)) * Tokens.hourHeight
-            return PillModel(
-                id: "\(action.id)-\(dayStart.timeIntervalSince1970)",
+            PillModel(
+                id: "\(action.id)-\(Int(dayStart.timeIntervalSince1970))",
                 action: action,
-                yStart: yStart,
-                yEnd: yEnd,
+                yStart: y(for: action.startsAt),
+                yEnd: y(for: action.endsAt),
                 xOffset: offset
             )
         }
     }
 
     private var nowLineY: CGFloat? {
-        let dayStart = day.date
-        let dayEnd = dayStart.addingTimeInterval(24 * 3600)
         guard now >= dayStart && now < dayEnd else { return nil }
-        let hour = now.timeIntervalSince(dayStart) / 3600
-        let y = CGFloat(hour - Double(hourRange.start)) * Tokens.hourHeight
+        let y = y(for: now)
         guard y >= 0 && y <= stripHeight else { return nil }
         return y
+    }
+}
+
+// MARK: - Flight line overlay
+
+private struct FlightLineOverlay: View {
+    let startY: CGFloat
+    let endY: CGFloat
+    let x: CGFloat
+    let isDeparture: Bool
+    let isArrival: Bool
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            // Vertical thin line between chevrons
+            Rectangle()
+                .fill(Tokens.textSecondary.opacity(0.5))
+                .frame(width: 1.2, height: max(0, endY - startY))
+                .position(x: x, y: (startY + endY) / 2)
+
+            if isDeparture {
+                Ph.caretDoubleDown.bold.resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: 14, height: 14)
+                    .foregroundStyle(Tokens.textSecondary)
+                    .position(x: x, y: startY + 6)
+            }
+            if isArrival {
+                Ph.caretDoubleDown.bold.resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: 14, height: 14)
+                    .foregroundStyle(Tokens.textSecondary)
+                    .rotationEffect(.degrees(180))
+                    .position(x: x, y: endY - 6)
+            }
+        }
     }
 }
 
@@ -393,11 +597,7 @@ private struct HourGrid: View {
                         .foregroundStyle(Tokens.textTertiary)
                         .frame(width: sideWidth, alignment: .leading)
                         .padding(.leading, Tokens.s4)
-
-                    Rectangle()
-                        .fill(Tokens.border)
-                        .frame(height: 1)
-
+                    Rectangle().fill(Tokens.border).frame(height: 1)
                     Text(hourLabel(hour, timeZone: day.destTZ))
                         .font(Tokens.hourLabel)
                         .foregroundStyle(Tokens.textTertiary)
@@ -534,8 +734,7 @@ private struct ActionDetailSheet: View {
     private var timeRange: String {
         let f = DateFormatter()
         f.dateFormat = "EEE h:mma"
-        let originTZ = TimeZone(identifier: trip.originTZ) ?? .current
-        f.timeZone = originTZ
+        f.timeZone = TimeZone(identifier: trip.originTZ) ?? .current
         if Int(action.endsAt.timeIntervalSince(action.startsAt)) < 60 {
             return f.string(from: action.startsAt)
         }
@@ -545,17 +744,17 @@ private struct ActionDetailSheet: View {
     private func scienceText(for kind: ActionKind) -> String {
         switch kind {
         case .seekLight:
-            return "Bright light after your circadian low point (CBTmin, ~2.5h before your habitual wake time) advances your body clock — the strongest zeitgeber we have. Outdoor light is ~10,000 lux; even overcast daylight beats any indoor lighting."
+            return "Bright light after your circadian low point (CBTmin, ~2.5h before wake time) advances your body clock — the strongest zeitgeber we have. Outdoor light is ~10,000 lux."
         case .avoidLight:
-            return "Light before CBTmin delays your clock. To shift earlier (east), block evening and early-night light — sunglasses outside, dim screens, warm-temperature bulbs."
+            return "Light before CBTmin delays your clock. To shift earlier (east), block evening and early-night light — sunglasses outside, dim screens."
         case .sleep:
-            return "Sleeping during the target window gives the circadian system a stable dark period. Every day you adapt ~3x faster than natural drift — if you actually sleep in the planned window."
+            return "Sleeping during the target window gives the circadian system a stable dark period. You adapt ~3× faster than natural drift — if you sleep in the planned window."
         case .caffeineOK:
-            return "Caffeine has a ~5–7 hour half-life. Strategic doses help you stay awake during the shifted schedule without eating into your target sleep window."
+            return "Caffeine has a ~5–7h half-life. Strategic doses help you stay awake during the shifted schedule."
         case .caffeineAvoid:
-            return "Avoiding caffeine 9+ hours before planned bedtime protects deep sleep, which is when circadian entrainment is strongest."
+            return "Avoiding caffeine 9+ hours before planned bedtime protects deep sleep, when circadian entrainment is strongest."
         case .melatonin:
-            return "Low-dose (0.5 mg) fast-release melatonin ~5h before target bedtime signals 'dusk' to your body clock. Higher doses cause grogginess without stronger phase-shift benefit."
+            return "Low-dose (0.5 mg) fast-release melatonin ~5h before target bedtime signals 'dusk' to your clock. Higher doses cause grogginess without stronger phase-shift benefit."
         }
     }
 }

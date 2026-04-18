@@ -29,6 +29,7 @@ public struct PlannedAction: Codable, Hashable, Sendable, Identifiable {
 public struct ProfileInput: Codable, Hashable, Sendable {
     public var habitualBedtimeMinutes: Int
     public var habitualWaketimeMinutes: Int
+    public var chronotype: Chronotype
     public var age: Int
     public var sex: BiologicalSex
     public var useCaffeine: Bool
@@ -37,6 +38,7 @@ public struct ProfileInput: Codable, Hashable, Sendable {
     public init(
         habitualBedtimeMinutes: Int,
         habitualWaketimeMinutes: Int,
+        chronotype: Chronotype = .neutral,
         age: Int = 30,
         sex: BiologicalSex = .unspecified,
         useCaffeine: Bool = true,
@@ -44,6 +46,7 @@ public struct ProfileInput: Codable, Hashable, Sendable {
     ) {
         self.habitualBedtimeMinutes = habitualBedtimeMinutes
         self.habitualWaketimeMinutes = habitualWaketimeMinutes
+        self.chronotype = chronotype
         self.age = age
         self.sex = sex
         self.useCaffeine = useCaffeine

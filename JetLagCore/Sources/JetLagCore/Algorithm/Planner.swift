@@ -44,7 +44,8 @@ public enum Planner {
         }
 
         let shiftSign: Double = (direction == .east) ? -1 : 1
-        let preTripDays = min(Int(ceil(abs(delta) / shiftPerDayHours)), maxPreTripDays)
+        let effectiveShiftPerDay = shiftPerDayHours * profile.chronotype.shiftMultiplier(eastward: direction == .east)
+        let preTripDays = min(Int(ceil(abs(delta) / effectiveShiftPerDay)), maxPreTripDays)
 
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = originTZ
@@ -56,7 +57,7 @@ public enum Planner {
         if preTripDays > 0 {
             for i in 1...preTripDays {
                 let daysBeforeDeparture = preTripDays - i + 1
-                let shiftHours = Double(i) * shiftPerDayHours * shiftSign
+                let shiftHours = Double(i) * effectiveShiftPerDay * shiftSign
                 guard let refDay = cal.date(byAdding: .day, value: -daysBeforeDeparture, to: departureDay) else { continue }
                 actions.append(contentsOf: emitDayActions(
                     refDay: refDay, timeZone: originTZ,
@@ -100,9 +101,9 @@ public enum Planner {
         }
 
         // Post-arrival days (in destination TZ)
-        let shiftAtDeparture = Double(preTripDays) * shiftPerDayHours
+        let shiftAtDeparture = Double(preTripDays) * effectiveShiftPerDay
         let remainingShift = max(0, abs(delta) - shiftAtDeparture)
-        let postArrivalShiftDays = Int(ceil(remainingShift / shiftPerDayHours))
+        let postArrivalShiftDays = Int(ceil(remainingShift / effectiveShiftPerDay))
         let totalPostDays = max(postArrivalShiftDays + 1, 2)  // at least one settle day
 
         var destCal = Calendar(identifier: .gregorian)
@@ -113,7 +114,7 @@ public enum Planner {
             guard let dayRef = destCal.date(byAdding: .day, value: j - 1, to: arrivalDay) else { continue }
             let shiftFromDest: Double
             if j <= postArrivalShiftDays {
-                let completed = shiftAtDeparture + Double(j) * shiftPerDayHours
+                let completed = shiftAtDeparture + Double(j) * effectiveShiftPerDay
                 let stillNeeded = max(0, abs(delta) - completed)
                 shiftFromDest = stillNeeded * shiftSign
             } else {
