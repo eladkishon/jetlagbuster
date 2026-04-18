@@ -1,0 +1,97 @@
+default_platform(:ios)
+
+APP_STORE_CONNECT_KEY_ID = "49A998U9UG"
+APP_STORE_CONNECT_ISSUER_ID = "5ed3a2c1-5549-42c0-8068-bff3dd3ffa0e"
+APP_STORE_CONNECT_KEY_PATH = "AuthKey_49A998U9UG.p8"  # relative to project root
+DEV_DEVICE_UDID = "801F8B45-8269-526E-B7EB-0CA4E04B6A42"  # iPhone 16 Pro
+DEV_DEVICE_NAME = "Elad's iPhone"
+
+def ascp_api_key
+  app_store_connect_api_key(
+    key_id: APP_STORE_CONNECT_KEY_ID,
+    issuer_id: APP_STORE_CONNECT_ISSUER_ID,
+    key_filepath: File.join(Dir.pwd, "..", APP_STORE_CONNECT_KEY_PATH),
+    in_house: false
+  )
+end
+
+platform :ios do
+  desc "Build a development IPA and install it on the paired iPhone"
+  lane :iphone do
+    api_key = ascp_api_key
+    auth_key_path = File.expand_path(File.join(Dir.pwd, "..", APP_STORE_CONNECT_KEY_PATH))
+
+    # Ensure the device is registered in App Store Connect
+    begin
+      register_device(
+        name: DEV_DEVICE_NAME,
+        udid: DEV_DEVICE_UDID,
+        api_key: api_key
+      )
+    rescue => e
+      UI.message("register_device skipped (already registered or: #{e.message})")
+    end
+
+    build_app(
+      scheme: "JetLagBuster",
+      project: "JetLagBuster.xcodeproj",
+      configuration: "Debug",
+      export_method: "development",
+      output_directory: "./build/iphone",
+      output_name: "JetLagBuster",
+      clean: false,
+      skip_package_dependencies_resolution: false,
+      export_xcargs: "-allowProvisioningUpdates -authenticationKeyPath \"#{auth_key_path}\" -authenticationKeyID #{APP_STORE_CONNECT_KEY_ID} -authenticationKeyIssuerID #{APP_STORE_CONNECT_ISSUER_ID}",
+      xcargs: "-allowProvisioningUpdates -authenticationKeyPath \"#{auth_key_path}\" -authenticationKeyID #{APP_STORE_CONNECT_KEY_ID} -authenticationKeyIssuerID #{APP_STORE_CONNECT_ISSUER_ID}",
+      xcodebuild_formatter: ""
+    )
+
+    ipa_path = lane_context[SharedValues::IPA_OUTPUT_PATH]
+    UI.message("Built IPA: #{ipa_path}")
+
+    # Install via xcrun devicectl (no ios-deploy dependency)
+    sh "xcrun devicectl device install app --device #{DEV_DEVICE_UDID} \"#{ipa_path}\""
+    UI.success("Installed JetLagBuster on #{DEV_DEVICE_NAME}.")
+  end
+
+  desc "Register the app in App Store Connect (idempotent)"
+  lane :register do
+    api_key = ascp_api_key
+    produce(
+      api_key: api_key,
+      app_identifier: "com.eladkishon.jetlagbuster",
+      app_name: "JetLagBuster",
+      language: "en-US",
+      app_version: "1.0",
+      sku: "jetlagbuster1",
+      team_id: "CHCN5552XD",
+      skip_itc: false
+    )
+  end
+
+  desc "Build and upload to TestFlight"
+  lane :beta do
+    api_key = ascp_api_key
+    latest = latest_testflight_build_number(
+      api_key: api_key,
+      app_identifier: "com.eladkishon.jetlagbuster",
+      initial_build_number: 0
+    )
+    increment_build_number(
+      build_number: latest + 1,
+      xcodeproj: "JetLagBuster.xcodeproj"
+    )
+    auth_key_path = File.expand_path(File.join(Dir.pwd, "..", APP_STORE_CONNECT_KEY_PATH))
+    build_app(
+      scheme: "JetLagBuster",
+      project: "JetLagBuster.xcodeproj",
+      configuration: "Release",
+      export_method: "app-store",
+      output_directory: "./build/testflight",
+      clean: true,
+      xcodebuild_formatter: "",
+      export_xcargs: "-allowProvisioningUpdates -authenticationKeyPath \"#{auth_key_path}\" -authenticationKeyID #{APP_STORE_CONNECT_KEY_ID} -authenticationKeyIssuerID #{APP_STORE_CONNECT_ISSUER_ID}"
+    )
+    upload_to_testflight(api_key: api_key, skip_waiting_for_build_processing: true)
+  end
+end

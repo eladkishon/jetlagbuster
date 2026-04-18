@@ -1,0 +1,13 @@
+build/
+*.ipa
+*.dSYM.zip
+AuthKey_*.p8
+fastlane/report.xml
+fastlane/Preview.html
+xcuserdata/
+.DS_Store
+.build/
+.swiftpm/
+DerivedData/
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/

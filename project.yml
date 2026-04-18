@@ -1,0 +1,111 @@
+name: JetLagBuster
+options:
+  bundleIdPrefix: com.eladkishon
+  deploymentTarget:
+    iOS: "26.0"
+    watchOS: "26.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+  xcodeVersion: "26.0"
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    DEVELOPMENT_TEAM: CHCN5552XD
+    CODE_SIGN_STYLE: Automatic
+    ENABLE_PREVIEWS: YES
+
+packages:
+  JetLagCore:
+    path: ./JetLagCore
+  PhosphorSwift:
+    url: https://github.com/phosphor-icons/swift
+    from: "2.1.0"
+
+targets:
+  JetLagBuster:
+    type: application
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: JetLagBusterApp
+        excludes:
+          - "Info.plist"
+          - "JetLagBuster.entitlements"
+      - path: JetLagBusterApp/Resources/Assets.xcassets
+        buildPhase: resources
+    dependencies:
+      - package: JetLagCore
+      - package: PhosphorSwift
+    info:
+      path: JetLagBusterApp/Info.plist
+      properties:
+        CFBundleDisplayName: JetLagBuster
+        CFBundleURLTypes:
+          - CFBundleURLSchemes:
+              - jetlagbuster
+            CFBundleURLName: com.eladkishon.jetlagbuster
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UIStatusBarStyle: UIStatusBarStyleDefault
+        UIViewControllerBasedStatusBarAppearance: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.eladkishon.jetlagbuster
+        PRODUCT_NAME: JetLagBuster
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        SUPPORTS_MACCATALYST: NO
+        SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: NO
+
+  JetLagBusterWatch:
+    type: application
+    platform: watchOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: JetLagBusterWatch
+        excludes:
+          - "Info.plist"
+      - path: JetLagBusterWatch/Resources/Assets.xcassets
+        buildPhase: resources
+    dependencies:
+      - package: JetLagCore
+    info:
+      path: JetLagBusterWatch/Info.plist
+      properties:
+        CFBundleDisplayName: JetLagBuster
+        WKApplication: true
+        WKWatchOnly: false
+        WKCompanionAppBundleIdentifier: com.eladkishon.jetlagbuster
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.eladkishon.jetlagbuster.watchkitapp
+        PRODUCT_NAME: JetLagBuster
+        TARGETED_DEVICE_FAMILY: "4"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: NO
+
+  JetLagBusterTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: JetLagBusterTests
+    dependencies:
+      - target: JetLagBuster
+      - package: JetLagCore
+    settings:
+      base:
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/JetLagBuster.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/JetLagBuster"
