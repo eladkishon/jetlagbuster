@@ -10,6 +10,7 @@ struct HomeScreen: View {
     @Query private var profiles: [UserProfileModel]
 
     @State private var showTripSetup = false
+    @State private var editingTrip: TripModel?
     @State private var showSettings = false
     @State private var showPlan = false
     @State private var now = Date()
@@ -35,8 +36,23 @@ struct HomeScreen: View {
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
+                if !activeTrips.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { showPlan = true } label: {
+                            AppIcon.calendar(size: 22)
+                                .foregroundStyle(Tokens.textSecondary)
+                        }
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
+                        if let trip = activeTrips.first {
+                            Button {
+                                editingTrip = trip
+                            } label: {
+                                Label("Edit trip", systemImage: "pencil")
+                            }
+                        }
                         Button {
                             showSettings = true
                         } label: {
@@ -59,6 +75,9 @@ struct HomeScreen: View {
             .toolbarBackground(Tokens.bgBase, for: .navigationBar)
             .sheet(isPresented: $showTripSetup) {
                 TripSetupWizard()
+            }
+            .sheet(item: $editingTrip) { trip in
+                TripSetupWizard(editingTrip: trip)
             }
             .sheet(isPresented: $showSettings) {
                 SettingsView()

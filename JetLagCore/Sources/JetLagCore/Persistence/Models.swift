@@ -58,7 +58,7 @@ public final class UserProfileModel {
 // MARK: - TripModel
 
 @Model
-public final class TripModel {
+public final class TripModel: Identifiable {
     public var originIATA: String
     public var originCity: String
     public var originTZ: String

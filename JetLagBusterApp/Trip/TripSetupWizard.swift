@@ -46,9 +46,24 @@ struct TripSetupWizard: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
     @Query private var profiles: [UserProfileModel]
-    @State private var state = TripSetupState()
+    @State private var state: TripSetupState
     @FocusState private var focusedField: Bool
+    @State private var noAdaptWarning: String?
     private let service = FlightLookupService()
+    private let editingTrip: TripModel?
+
+    init(editingTrip: TripModel? = nil) {
+        self.editingTrip = editingTrip
+        let s = TripSetupState()
+        if let trip = editingTrip {
+            s.mode = .manual
+            s.manualOrigin = trip.originIATA
+            s.manualDestination = trip.destinationIATA
+            s.manualDeparture = trip.departureDate
+            s.manualArrival = trip.arrivalDate
+        }
+        _state = State(initialValue: s)
+    }
 
     var body: some View {
         NavigationStack {
@@ -81,13 +96,21 @@ struct TripSetupWizard: View {
                         .foregroundStyle(Tokens.textSecondary)
                 }
                 ToolbarItem(placement: .principal) {
-                    Text(state.mode == .manual ? "Manual trip" : "New trip")
+                    Text(titleText)
                         .font(Tokens.headline)
                         .foregroundStyle(Tokens.textPrimary)
                 }
             }
             .safeAreaInset(edge: .bottom) {
                 bottomBar
+            }
+            .alert("No plan needed", isPresented: Binding(
+                get: { noAdaptWarning != nil },
+                set: { if !$0 { noAdaptWarning = nil } }
+            )) {
+                Button("OK", role: .cancel) { noAdaptWarning = nil }
+            } message: {
+                Text(noAdaptWarning ?? "")
             }
         }
         .onAppear { focusedField = true }
@@ -209,7 +232,7 @@ struct TripSetupWizard: View {
                             .foregroundStyle(Tokens.textSecondary)
                     }
                 }
-                Button { state.mode = .manual } label: {
+                Button { switchToManual() } label: {
                     HStack(spacing: 6) {
                         AppIcon.checklist(size: 14)
                         Text("Enter trip manually")
@@ -458,8 +481,27 @@ struct TripSetupWizard: View {
         return f.string(from: d)
     }
 
+    private var titleText: String {
+        if editingTrip != nil { return "Edit trip" }
+        return state.mode == .manual ? "Manual trip" : "New trip"
+    }
+
+    private func switchToManual() {
+        state.mode = .manual
+        if state.manualOrigin.isEmpty, let o = state.originIATA { state.manualOrigin = o }
+        if state.manualDestination.isEmpty, let d = state.destinationIATA { state.manualDestination = d }
+        if let d = state.date {
+            let cal = Calendar.current
+            state.manualDeparture = cal.date(bySettingHour: 20, minute: 0, second: 0, of: d) ?? d
+            state.manualArrival = state.manualDeparture.addingTimeInterval(8 * 3600)
+        }
+    }
+
     private func generatePlan(from selected: FlightResult) {
-        guard let profile = profiles.first else { return }
+        guard let profile = profiles.first else {
+            state.searchError = "Complete onboarding first — we need your sleep profile."
+            return
+        }
 
         let originTZ = AirportTZ.timeZone(forIATA: selected.departure.iata) ?? TimeZone.current.identifier
         let destTZ = AirportTZ.timeZone(forIATA: selected.arrival.iata) ?? TimeZone.current.identifier
@@ -481,7 +523,10 @@ struct TripSetupWizard: View {
     }
 
     private func saveManualTrip() {
-        guard let profile = profiles.first else { return }
+        guard let profile = profiles.first else {
+            state.searchError = "Complete onboarding first — we need your sleep profile."
+            return
+        }
         let originTZ = AirportTZ.timeZone(forIATA: state.manualOrigin) ?? TimeZone.current.identifier
         let destTZ = AirportTZ.timeZone(forIATA: state.manualDestination) ?? TimeZone.current.identifier
         let trip = TripModel(
@@ -501,15 +546,42 @@ struct TripSetupWizard: View {
     }
 
     private func saveTrip(_ trip: TripModel, profile: UserProfileModel) {
-        modelContext.insert(trip)
-
-        let input = trip.toInput()
-        let plan = Planner.generate(trip: input, profile: profile.toInput())
-        for action in plan.actions {
-            let model = PlanActionModel(from: action)
-            model.trip = trip
-            modelContext.insert(model)
+        // Pre-check: don't save a trip that produces a no-adapt plan
+        let plan = Planner.generate(trip: trip.toInput(), profile: profile.toInput())
+        if plan.isNoAdapt {
+            noAdaptWarning = plan.noAdaptReason ?? "This trip doesn't require a jet lag plan."
+            return
         }
+
+        // If editing an existing trip, clear its old actions first
+        if let existing = editingTrip {
+            NotificationScheduler.shared.clear(trip: existing)
+            for action in existing.actions {
+                modelContext.delete(action)
+            }
+            existing.originIATA = trip.originIATA
+            existing.originCity = trip.originCity
+            existing.originTZ = trip.originTZ
+            existing.destinationIATA = trip.destinationIATA
+            existing.destinationCity = trip.destinationCity
+            existing.destinationTZ = trip.destinationTZ
+            existing.departureDate = trip.departureDate
+            existing.arrivalDate = trip.arrivalDate
+            existing.flightCode = trip.flightCode
+            existing.airlineName = trip.airlineName
+            attach(plan: plan, to: existing)
+            do {
+                try modelContext.save()
+                Task { @MainActor in NotificationScheduler.shared.schedule(trip: existing) }
+                dismiss()
+            } catch {
+                state.searchError = "Couldn't save trip: \(error.localizedDescription)"
+            }
+            return
+        }
+
+        modelContext.insert(trip)
+        attach(plan: plan, to: trip)
 
         do {
             try modelContext.save()
@@ -520,6 +592,14 @@ struct TripSetupWizard: View {
             dismiss()
         } catch {
             state.searchError = "Couldn't save trip: \(error.localizedDescription)"
+        }
+    }
+
+    private func attach(plan: GeneratedPlan, to trip: TripModel) {
+        for action in plan.actions {
+            let model = PlanActionModel(from: action)
+            model.trip = trip
+            modelContext.insert(model)
         }
     }
 }
