@@ -36,38 +36,11 @@ struct HomeScreen: View {
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
-                if !activeTrips.isEmpty {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button { showPlan = true } label: {
-                            AppIcon.calendar(size: 22)
-                                .foregroundStyle(Tokens.textSecondary)
-                        }
-                    }
-                }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        if let trip = activeTrips.first {
-                            Button {
-                                editingTrip = trip
-                            } label: {
-                                Label("Edit trip", systemImage: "pencil")
-                            }
-                        }
-                        Button {
-                            showSettings = true
-                        } label: {
-                            Label("Settings", systemImage: "gearshape")
-                        }
-                        if let trip = activeTrips.first {
-                            Divider()
-                            Button(role: .destructive) {
-                                endTrip(trip)
-                            } label: {
-                                Label("End trip", systemImage: "trash")
-                            }
-                        }
-                    } label: {
-                        AppIcon.menu(size: 24)
+                    Button { showSettings = true } label: {
+                        Ph.gear.bold.resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .frame(width: 22, height: 22)
                             .foregroundStyle(Tokens.textSecondary)
                     }
                 }
@@ -102,7 +75,13 @@ struct HomeScreen: View {
     @ViewBuilder
     private var content: some View {
         if let trip = activeTrips.first {
-            ActiveTripView(trip: trip, now: now, onFullPlan: { showPlan = true }, onEnd: { endTrip(trip) })
+            ActiveTripView(
+                trip: trip,
+                now: now,
+                onFullPlan: { showPlan = true },
+                onEdit: { editingTrip = trip },
+                onEnd: { endTrip(trip) }
+            )
         } else {
             EmptyStateView(onCreate: { showTripSetup = true })
         }
@@ -162,6 +141,7 @@ private struct ActiveTripView: View {
     let trip: TripModel
     let now: Date
     let onFullPlan: () -> Void
+    let onEdit: () -> Void
     let onEnd: () -> Void
 
     private var currentAction: PlanActionModel? {
@@ -182,14 +162,46 @@ private struct ActiveTripView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: Tokens.s4) {
-                routeHeader
+                Button(action: onEdit) { routeHeader }
+                    .buttonStyle(.plain)
                 heroCard
                 upcomingSection
+                tripActions
             }
             .padding(.horizontal, Tokens.s4)
             .padding(.top, Tokens.s2)
             .padding(.bottom, Tokens.s8)
         }
+    }
+
+    private var tripActions: some View {
+        HStack(spacing: Tokens.s3) {
+            Button(action: onEdit) {
+                HStack(spacing: 6) {
+                    Ph.pencilSimple.bold.resizable().aspectRatio(contentMode: .fit).frame(width: 14, height: 14)
+                    Text("Edit trip")
+                }
+                .font(Tokens.captionStrong)
+                .foregroundStyle(Tokens.textSecondary)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, Tokens.s3)
+                .background(Capsule().fill(Tokens.bgElev1))
+                .overlay(Capsule().stroke(Tokens.border, lineWidth: 1))
+            }
+            Button(action: onEnd) {
+                HStack(spacing: 6) {
+                    Ph.trash.bold.resizable().aspectRatio(contentMode: .fit).frame(width: 14, height: 14)
+                    Text("End trip")
+                }
+                .font(Tokens.captionStrong)
+                .foregroundStyle(Tokens.danger)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, Tokens.s3)
+                .background(Capsule().fill(Tokens.danger.opacity(0.08)))
+                .overlay(Capsule().stroke(Tokens.danger.opacity(0.3), lineWidth: 1))
+            }
+        }
+        .padding(.top, Tokens.s3)
     }
 
     private var routeHeader: some View {

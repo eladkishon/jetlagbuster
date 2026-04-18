@@ -47,26 +47,18 @@ final class PlannerTests: XCTestCase {
         XCTAssertTrue(plan.isNoAdapt)
     }
 
-    func testShortTripSkipsAdaptation() {
-        // NYC → London, 36-hour trip
-        let dep = date(2026, 6, 1, 20, 0, tz: "America/New_York")
-        let arr = dep.addingTimeInterval(36 * 3600)
+    func testModerateShiftAlwaysAdaptsRegardlessOfFlightDuration() {
+        // Flight duration (arrival - departure) should NOT trigger no-adapt — we don't know
+        // how long the user stays at destination. A 4h shift with an 8h flight should plan.
+        let dep = date(2026, 6, 1, 22, 0, tz: "Asia/Bangkok")
+        let arr = dep.addingTimeInterval(8 * 3600 + 30 * 60)  // 8.5h flight
         let trip = TripInput(
-            originTZ: "America/New_York", destinationTZ: "Europe/London",
+            originTZ: "Asia/Bangkok", destinationTZ: "Asia/Jerusalem",
             departureDate: dep, arrivalDate: arr
         )
-        // Delta is ~+5h (London is +5 ahead of NYC); threshold is <5h → is it short?
-        // Trip is 36h < 48h, delta is ~5h, so short-trip threshold (<5) might not kick in for exactly 5.
-        // Check both: either noAdapt OR very short plan. For a 4-hour delta it would clearly skip.
-        // Let's use a 4h delta case: NYC → Rio (same-ish TZ in summer)... use NYC → Buenos Aires
-        let trip2 = TripInput(
-            originTZ: "America/New_York", destinationTZ: "America/Argentina/Buenos_Aires",
-            departureDate: dep, arrivalDate: dep.addingTimeInterval(30 * 3600)
-        )
-        let plan2 = Planner.generate(trip: trip2, profile: profile())
-        // delta ~3h, trip 30h → should no-adapt
-        XCTAssertTrue(plan2.isNoAdapt)
-        _ = trip
+        let plan = Planner.generate(trip: trip, profile: profile())
+        XCTAssertFalse(plan.isNoAdapt, "BKK→TLV with ~4-5h shift should always produce a plan, regardless of flight length")
+        XCTAssertFalse(plan.actions.isEmpty)
     }
 
     // MARK: - Eastward

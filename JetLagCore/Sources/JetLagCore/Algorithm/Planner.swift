@@ -33,15 +33,9 @@ public enum Planner {
                 actions: []
             )
         }
-
-        let tripHours = trip.arrivalDate.timeIntervalSince(trip.departureDate) / 3600
-        if tripHours < shortTripDurationHours && abs(delta) < shortTripSkipThresholdHours {
-            return GeneratedPlan(
-                signedDeltaHours: delta, direction: direction,
-                noAdaptReason: "Short trip under \(Int(shortTripDurationHours))h — stay on your home schedule to avoid extra disruption.",
-                actions: []
-            )
-        }
+        // Note: we deliberately don't apply a "short-trip skip" rule here. We only have the
+        // flight duration (departure→arrival), not how long the user stays at the destination.
+        // Any flight under 48h would otherwise trigger the skip for moderate shifts, which is wrong.
 
         let shiftSign: Double = (direction == .east) ? -1 : 1
         let effectiveShiftPerDay = shiftPerDayHours * profile.chronotype.shiftMultiplier(eastward: direction == .east)
