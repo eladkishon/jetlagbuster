@@ -52,4 +52,16 @@ public enum CircadianMath {
         let wrapped = shifted.truncatingRemainder(dividingBy: 1440)
         return normalizeMinutes(Int(wrapped.rounded()))
     }
+
+    /// Clip a time window `[start, end]` to `[boundsStart, boundsEnd]`.
+    /// Returns nil if the resulting intersection is empty.
+    public static func clipWindow(
+        start: Date, end: Date,
+        toStart boundsStart: Date, toEnd boundsEnd: Date
+    ) -> (start: Date, end: Date)? {
+        let s = max(start, boundsStart)
+        let e = min(end, boundsEnd)
+        guard e > s else { return nil }
+        return (s, e)
+    }
 }

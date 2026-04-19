@@ -56,9 +56,82 @@ struct WatchTodayView: View {
                 }
 
                 tripLabel
+
+                // Full upcoming-plan list — scrollable, every action you haven't completed yet.
+                if !upcomingActions.isEmpty {
+                    fullPlanSection
+                }
             }
             .padding(.horizontal, 6)
         }
+    }
+
+    private var upcomingActions: [PlanActionModel] {
+        // All future actions, plus the current one if any, sorted by start time.
+        let cutoff = currentAction?.endsAt ?? now
+        return trip.actions
+            .filter { $0.startsAt > cutoff || ($0.startsAt <= now && now <= $0.endsAt) }
+            .sorted { $0.startsAt < $1.startsAt }
+    }
+
+    private var fullPlanSection: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("FULL PLAN")
+                .font(.system(size: 9, weight: .bold))
+                .foregroundStyle(.white.opacity(0.45))
+                .tracking(1.0)
+                .padding(.top, 6)
+                .padding(.horizontal, 4)
+            ForEach(upcomingActions, id: \.id) { action in
+                planRow(action)
+            }
+        }
+    }
+
+    private func planRow(_ action: PlanActionModel) -> some View {
+        // Horizontal capsule pill matching iPhone timeline aesthetic: filled with the
+        // action-kind color, icon left, name + time right.
+        let color = kindColor(action.kind)
+        return HStack(spacing: 8) {
+            ZStack {
+                Circle()
+                    .fill(color.opacity(0.95))
+                    .frame(width: 28, height: 28)
+                Image(systemName: action.kind.sfSymbol)
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(.white)
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(action.kind.displayName)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                Text(timeLabel(for: action))
+                    .font(.system(size: 10, weight: .medium, design: .monospaced))
+                    .foregroundStyle(.white.opacity(0.65))
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity)
+        .background(
+            Capsule()
+                .fill(color.opacity(0.18))
+                .overlay(Capsule().stroke(color.opacity(0.45), lineWidth: 1))
+        )
+    }
+
+    private func timeLabel(for action: PlanActionModel) -> String {
+        let f = DateFormatter()
+        f.dateFormat = "EEE HH:mm"
+        let start = f.string(from: action.startsAt)
+        let durSec = action.endsAt.timeIntervalSince(action.startsAt)
+        if durSec < 60 { return start }            // point event
+        let h = Int(durSec) / 3600
+        let m = (Int(durSec) % 3600) / 60
+        let dur = h > 0 ? "\(h)h\(m > 0 ? "\(m)m" : "")" : "\(m)m"
+        return "\(start) · \(dur)"
     }
 
     private func currentCard(_ action: PlanActionModel) -> some View {

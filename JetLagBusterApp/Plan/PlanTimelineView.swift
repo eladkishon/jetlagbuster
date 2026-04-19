@@ -24,7 +24,7 @@ struct PlanTimelineView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { showWhy = true } label: {
-                    Ph.info.bold.resizable()
+                    Ph.brain.bold.resizable()
                         .aspectRatio(contentMode: .fit)
                         .frame(width: 22, height: 22)
                         .foregroundStyle(Tokens.accent)
@@ -65,6 +65,23 @@ struct PlanTimelineView: View {
     private var content: some View {
         ScrollView {
             LazyVStack(spacing: 0, pinnedViews: []) {
+                if let badge = planStartBadge {
+                    Text(badge)
+                        .font(Tokens.captionStrong)
+                        .foregroundStyle(Tokens.accent)
+                        .tracking(0.6)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.vertical, Tokens.s3)
+                        .padding(.horizontal, Tokens.s4)
+                        .background(
+                            Capsule()
+                                .fill(Tokens.accentSoft.opacity(0.6))
+                                .overlay(Capsule().stroke(Tokens.accent.opacity(0.25), lineWidth: 1))
+                        )
+                        .padding(.horizontal, Tokens.s4)
+                        .padding(.top, Tokens.s3)
+                        .padding(.bottom, Tokens.s2)
+                }
                 ForEach(dayModelsWithActions, id: \.0.date) { day, actions in
                     DayBandRow(day: day, trip: trip)
                         .id(day.date)
@@ -78,6 +95,24 @@ struct PlanTimelineView: View {
                 }
             }
             .padding(.bottom, Tokens.s12)
+        }
+    }
+
+    /// "Plan starts in 3 days · Mon, Apr 22" — only shown if the first action is in the future.
+    private var planStartBadge: String? {
+        guard let firstAction = trip.actions.min(by: { $0.startsAt < $1.startsAt }) else { return nil }
+        let now = Date()
+        guard firstAction.startsAt > now else { return nil }
+        let originTZ = TimeZone(identifier: trip.originTZ) ?? .current
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = originTZ
+        let days = cal.dateComponents([.day], from: cal.startOfDay(for: now),
+                                       to: cal.startOfDay(for: firstAction.startsAt)).day ?? 0
+        let f = DateFormatter(); f.dateFormat = "EEE, MMM d"; f.timeZone = originTZ
+        let dateStr = f.string(from: firstAction.startsAt)
+        switch days {
+        case 0: return "PLAN STARTS LATER TODAY"
+        case 1: return "PLAN STARTS TOMORROW · \(dateStr.uppercased())"
+        default: return "PLAN STARTS IN \(days) DAYS · \(dateStr.uppercased())"
         }
     }
 
@@ -312,42 +347,25 @@ private struct DayBandRow: View {
     let trip: TripModel
 
     var body: some View {
-        VStack(spacing: 6) {
-            HStack {
-                Text(dayLabel)
-                    .font(Tokens.captionStrong)
-                    .foregroundStyle(Tokens.textPrimary)
-                Spacer()
-                if let marker = specialMarker {
-                    HStack(spacing: 4) {
-                        marker.icon
-                            .resizable().aspectRatio(contentMode: .fit)
-                            .frame(width: 12, height: 12)
-                        Text(marker.label)
-                    }
-                    .font(Tokens.caption)
-                    .foregroundStyle(Tokens.textSecondary)
+        HStack {
+            Text(dayLabel)
+                .font(Tokens.captionStrong)
+                .foregroundStyle(Tokens.textPrimary)
+            Spacer()
+            if let marker = specialMarker {
+                HStack(spacing: 4) {
+                    marker.icon
+                        .resizable().aspectRatio(contentMode: .fit)
+                        .frame(width: 12, height: 12)
+                    Text(marker.label)
                 }
-                Spacer(minLength: 0)
-                Text(destLabel)
-                    .font(Tokens.captionStrong)
-                    .foregroundStyle(Tokens.textTertiary)
+                .font(Tokens.caption)
+                .foregroundStyle(Tokens.textSecondary)
             }
-            HStack {
-                Text(trip.originIATA)
-                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                    .foregroundStyle(Tokens.textTertiary)
-                    .tracking(1.0)
-                Spacer()
-                Text("home time  ·  destination time")
-                    .font(.system(size: 9, weight: .medium))
-                    .foregroundStyle(Tokens.textTertiary.opacity(0.7))
-                Spacer()
-                Text(trip.destinationIATA)
-                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                    .foregroundStyle(Tokens.accent)
-                    .tracking(1.0)
-            }
+            Spacer(minLength: 0)
+            Text(destLabel)
+                .font(Tokens.captionStrong)
+                .foregroundStyle(Tokens.textTertiary)
         }
         .padding(.horizontal, Tokens.s4)
         .padding(.vertical, 10)
@@ -460,15 +478,27 @@ private struct HourStripView: View {
 
     var body: some View {
         GeometryReader { geo in
-            // Reserve a dedicated side lane on the right for the flight pill when this day contains the flight.
+            // Single hour-number column on the LEFT only. Flight pill stays on its own right-side
+            // lane when this day contains the flight; otherwise pills occupy the full remaining width.
             let flightLaneWidth: CGFloat = flightSpansThisDay ? (Tokens.pillLaneWidth + 8) : 0
-            let effectiveSideWidth = sideColumnWidth
-            let timelineWidth = geo.size.width - (effectiveSideWidth * 2) - flightLaneWidth
-            let centerX = effectiveSideWidth + timelineWidth / 2
+            let leftWidth = sideColumnWidth
+            let rightPad: CGFloat = 12  // small breathing room on the right edge
+            let timelineWidth = geo.size.width - leftWidth - rightPad - flightLaneWidth
+            let centerX = leftWidth + timelineWidth / 2
 
             ZStack(alignment: .topLeading) {
+                // Continuous sky gradient behind the whole strip — flows smoothly across all hours
+                // (not bound to per-row cells). Stars sprinkle on the night portion.
+                SkyGradientLayer(
+                    day: day,
+                    hourStart: hourRange.start,
+                    hourCount: visibleHourCount,
+                    height: stripHeight,
+                    width: geo.size.width
+                )
+
                 HourGrid(
-                    sideWidth: effectiveSideWidth,
+                    sideWidth: leftWidth,
                     day: day,
                     hourStart: hourRange.start,
                     hourCount: visibleHourCount,
@@ -486,7 +516,7 @@ private struct HourStripView: View {
                     )
                     .frame(width: Tokens.pillLaneWidth)
                     .position(
-                        x: geo.size.width - effectiveSideWidth - (flightLaneWidth / 2),
+                        x: geo.size.width - rightPad - (flightLaneWidth / 2),
                         y: (y(for: flightStart) + y(for: flightEnd)) / 2
                     )
                 }
@@ -511,7 +541,7 @@ private struct HourStripView: View {
                     Circle()
                         .fill(Tokens.accent)
                         .frame(width: 8, height: 8)
-                        .position(x: effectiveSideWidth, y: y)
+                        .position(x: leftWidth, y: y)
                 }
             }
             .frame(height: stripHeight)
@@ -540,31 +570,50 @@ private struct HourStripView: View {
     }
 
     private var actionsForDay: [PillModel] {
-        var placed: [(PlanActionModel, CGFloat)] = []
-        var left: [(Date, Date)] = []
-        var right: [(Date, Date)] = []
+        // Dynamic lane allocation: scan actions in chronological order; for each, find
+        // the FIRST lane whose existing spans don't overlap, otherwise create a new lane.
+        // Lanes are then centered around the timeline midline so even 4+ overlapping
+        // pills fan out symmetrically without ever touching.
+        let sorted = actions.sorted { $0.startsAt < $1.startsAt }
 
-        for action in actions.sorted(by: { $0.startsAt < $1.startsAt }) {
-            let span = (max(action.startsAt, dayStart), min(action.endsAt, dayEnd))
-            let overlapsLeft = left.contains { !(span.1 <= $0.0 || span.0 >= $0.1) }
-            let overlapsRight = right.contains { !(span.1 <= $0.0 || span.0 >= $0.1) }
+        // Inflate each span by a 6 min "breathing pad" so visually-touching pills with
+        // a tiny end-meets-start get separate lanes (looks cleaner).
+        let padding: TimeInterval = 6 * 60
 
-            let offset: CGFloat
-            if !overlapsLeft {
-                offset = -(Tokens.pillLaneWidth/2 + 4)
-                left.append(span)
-            } else if !overlapsRight {
-                offset = (Tokens.pillLaneWidth/2 + 4)
-                right.append(span)
-            } else {
-                offset = (Tokens.pillLaneWidth/2 + 4)
-                right.append(span)
+        var lanes: [[(Date, Date)]] = []   // each lane is a list of clipped spans
+        var laneOf: [Int] = []             // index aligned with `sorted`
+
+        for action in sorted {
+            let rawSpan = (max(action.startsAt, dayStart), min(action.endsAt, dayEnd))
+            let paddedSpan = (rawSpan.0.addingTimeInterval(-padding),
+                              rawSpan.1.addingTimeInterval( padding))
+            var assigned = -1
+            for (i, lane) in lanes.enumerated() {
+                let conflict = lane.contains { existing in
+                    !(paddedSpan.1 <= existing.0 || paddedSpan.0 >= existing.1)
+                }
+                if !conflict {
+                    assigned = i
+                    break
+                }
             }
-            placed.append((action, offset))
+            if assigned == -1 {
+                assigned = lanes.count
+                lanes.append([])
+            }
+            lanes[assigned].append(paddedSpan)
+            laneOf.append(assigned)
         }
 
-        return placed.map { action, offset in
-            PillModel(
+        let totalLanes = max(1, lanes.count)
+        let spacing: CGFloat = Tokens.pillLaneWidth + 8
+        // Center the lanes around 0. For odd count, middle lane sits at 0; for even count,
+        // they straddle 0.
+        let centerIdx = Double(totalLanes - 1) / 2.0
+
+        return zip(sorted, laneOf).map { (action, laneIdx) in
+            let offset = CGFloat(Double(laneIdx) - centerIdx) * spacing
+            return PillModel(
                 id: "\(action.id)-\(Int(dayStart.timeIntervalSince1970))",
                 action: action,
                 yStart: y(for: action.startsAt),
@@ -650,20 +699,17 @@ private struct HourGrid: View {
                 let hour = hourStart + i
                 let moment = momentFor(hour: hour)
                 HStack(spacing: 0) {
-                    Text(hourLabel(moment, timeZone: originTZ))
+                    // Single column on the LEFT — the local time at the user's current
+                    // location for this day (originTZ pre-trip, destTZ post-arrival).
+                    // The day band's destination chip provides the cross-tz anchor when needed.
+                    Text(hourLabel(moment, timeZone: day.displayTZ))
                         .font(Tokens.hourLabel)
                         .foregroundStyle(Tokens.textTertiary)
                         .frame(width: sideWidth, alignment: .leading)
                         .padding(.leading, Tokens.s4)
                     Rectangle().fill(Tokens.border).frame(height: 1)
-                    Text(hourLabel(moment, timeZone: day.destTZ))
-                        .font(Tokens.hourLabel)
-                        .foregroundStyle(Tokens.textTertiary)
-                        .frame(width: sideWidth, alignment: .trailing)
-                        .padding(.trailing, Tokens.s4)
                 }
                 .frame(height: Tokens.hourHeight, alignment: .top)
-                .background(DaylightTint.color(at: moment, timeZone: day.destTZ))
             }
         }
     }
@@ -693,34 +739,36 @@ enum DaylightTint {
         let h = Double(cal.component(.hour, from: moment)) +
                 Double(cal.component(.minute, from: moment)) / 60.0
 
-        // Smooth piecewise gradient across 24h. Subtle (alpha ~0.10) so it doesn't
-        // overwhelm the action pills.
-        // Anchor colors:
-        //   00:00 deep navy — night
-        //   05:30 indigo    — pre-dawn
-        //   06:30 amber     — sunrise
-        //   09:00 sky cyan  — morning
-        //   13:00 pale blue — midday
-        //   17:00 warm gold — afternoon
-        //   19:00 magenta   — sunset
-        //   21:00 violet    — dusk
-        //   23:00 navy      — night
-        let stops: [(Double, Color)] = [
-            (0,    Color(red: 0.06, green: 0.07, blue: 0.18)),
-            (5.5,  Color(red: 0.17, green: 0.18, blue: 0.36)),
-            (6.5,  Color(red: 0.95, green: 0.62, blue: 0.32)),
-            (9.0,  Color(red: 0.62, green: 0.82, blue: 0.95)),
-            (13.0, Color(red: 0.74, green: 0.88, blue: 0.97)),
-            (17.0, Color(red: 0.97, green: 0.78, blue: 0.46)),
-            (19.0, Color(red: 0.92, green: 0.45, blue: 0.50)),
-            (21.0, Color(red: 0.40, green: 0.28, blue: 0.55)),
-            (23.0, Color(red: 0.10, green: 0.10, blue: 0.24)),
-            (24.0, Color(red: 0.06, green: 0.07, blue: 0.18))
-        ]
-        return interpolate(stops: stops, at: h).opacity(0.10)
+        // Naturalistic sky gradient — colors picked to resemble actual photographed skies.
+        // Sunrise and sunset share the same warm hue family so they read as one continuous
+        // bleed (mauve → rose → peach → glow → haze) instead of jumping between bands.
+        // Day and night hours are nearly self-similar so the eye reads "midday is midday".
+        return interpolate(stops: skyStops, at: h)
     }
 
-    private static func interpolate(stops: [(Double, Color)], at x: Double) -> Color {
+    /// Soft watercolor palette — soothing, light, low-chroma. Same warm peach for sunrise
+    /// AND sunset (one continuous wash). Pale lavender for night so it stays gentle, not
+    /// inky. Daylight is barely-there cream. Only 6 stops; LinearGradient handles smoothness.
+    static let skyStops: [(Double, Color)] = [
+        (0.0,  Color(red: 0.74, green: 0.76, blue: 0.86)),   // soft pale lavender (night, not inky)
+        (6.0,  Color(red: 0.92, green: 0.84, blue: 0.84)),   // dawn — cool→warm bridge
+        (7.5,  Color(red: 0.99, green: 0.86, blue: 0.78)),   // pale peach sunrise
+        (13.0, Color(red: 1.00, green: 0.97, blue: 0.93)),   // almost-cream daylight
+        (18.0, Color(red: 0.99, green: 0.86, blue: 0.78)),   // pale peach sunset (SAME hue as sunrise)
+        (20.5, Color(red: 0.86, green: 0.80, blue: 0.86)),   // dusk — warm→cool bridge
+        (24.0, Color(red: 0.74, green: 0.76, blue: 0.86))    // soft pale lavender (loops)
+    ]
+
+    /// Returns true when the given moment is inside the "stars visible" window
+    /// (roughly civil dusk → civil dawn) at the given time zone.
+    static func isNight(at moment: Date, timeZone: TimeZone) -> Bool {
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = timeZone
+        let h = Double(cal.component(.hour, from: moment)) +
+                Double(cal.component(.minute, from: moment)) / 60.0
+        return h < 5.5 || h > 20.5
+    }
+
+    static func interpolate(stops: [(Double, Color)], at x: Double) -> Color {
         guard let first = stops.first else { return .clear }
         if x <= first.0 { return first.1 }
         for i in 1..<stops.count {
@@ -734,9 +782,7 @@ enum DaylightTint {
         return stops.last!.1
     }
 
-    private static func mix(_ a: Color, _ b: Color, t: Double) -> Color {
-        // SwiftUI Color doesn't expose components directly across platforms.
-        // Round-trip through UIColor for deterministic mixing on iOS.
+    static func mix(_ a: Color, _ b: Color, t: Double) -> Color {
         #if canImport(UIKit)
         let ua = UIColor(a), ub = UIColor(b)
         var r1: CGFloat = 0, g1: CGFloat = 0, b1: CGFloat = 0, a1: CGFloat = 0
@@ -752,6 +798,126 @@ enum DaylightTint {
         #else
         return t < 0.5 ? a : b
         #endif
+    }
+}
+
+/// Continuous sky gradient behind the timeline strip + scattered stars on night portions.
+/// Computes the destination-tz local hour at the top and bottom of the visible strip and
+/// builds a single LinearGradient sampled densely between them, so the gradient flows
+/// smoothly without the per-hour banding the old per-row tint produced.
+private struct SkyGradientLayer: View {
+    let day: PlanTimelineView.DayModel
+    let hourStart: Int
+    let hourCount: Int
+    let height: CGFloat
+    let width: CGFloat
+
+    var body: some View {
+        ZStack {
+            // ONE continuous linear gradient flowing across the strip. No blur, no per-row
+            // tints — the curated palette + LinearGradient's interpolation give a clean,
+            // soothing wash. Opacity kept low so it never fights the pills or text.
+            LinearGradient(
+                stops: gradientStops,
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .opacity(0.55)
+
+            // Stars: very subtle, only on deep-night portions, and only a few.
+            Canvas { ctx, size in
+                let rng = SeededRNG(seed: UInt64(hourStart) &* 7919 &+ UInt64(hourCount))
+                for star in StarField.points(rng: rng, count: 28) {
+                    let destHour = destinationHour(atNormalizedY: star.y)
+                    let nightStrength = nightFactor(forHour: destHour)
+                    if nightStrength < 0.4 { continue }
+                    let pos = CGPoint(x: star.x * size.width, y: star.y * size.height)
+                    let radius = star.size * 0.55
+                    let alpha = nightStrength * star.brightness * 0.40
+                    ctx.fill(
+                        Path(ellipseIn: CGRect(x: pos.x - radius, y: pos.y - radius,
+                                                width: radius * 2, height: radius * 2)),
+                        with: .color(.white.opacity(alpha))
+                    )
+                }
+            }
+            .allowsHitTesting(false)
+        }
+        .frame(width: width, height: height)
+        .clipped()
+        .allowsHitTesting(false)
+    }
+
+    /// Build LinearGradient stops by sampling DaylightTint colors for the destination TZ
+    /// at fine-grained intervals across the strip's visible hour range.
+    private var gradientStops: [Gradient.Stop] {
+        let samples = max(8, hourCount * 4)  // 4 samples per hour for a smooth curve
+        var out: [Gradient.Stop] = []
+        for i in 0...samples {
+            let t = Double(i) / Double(samples)               // 0..1 top→bottom
+            let hourOffset = t * Double(hourCount)
+            let moment = momentFor(hourOffset: hourOffset)
+            let color = DaylightTint.color(at: moment, timeZone: day.destTZ)
+            out.append(.init(color: color, location: t))
+        }
+        return out
+    }
+
+    private func momentFor(hourOffset: Double) -> Date {
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = day.displayTZ
+        let base = cal.date(byAdding: Calendar.Component.hour, value: hourStart, to: day.date) ?? day.date
+        return base.addingTimeInterval(hourOffset * 3600)
+    }
+
+    private func destinationHour(atNormalizedY y: Double) -> Double {
+        let moment = momentFor(hourOffset: y * Double(hourCount))
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = day.destTZ
+        return Double(cal.component(.hour, from: moment)) + Double(cal.component(.minute, from: moment)) / 60.0
+    }
+
+    /// 0..1 strength: 1 in deep night, 0 in full daylight, smooth in transition.
+    private func nightFactor(forHour h: Double) -> Double {
+        // Stars appear at civil dusk (~20:00), peak between 22–04, fade by civil dawn (~6:00).
+        if h >= 5.5 && h <= 20.0 { return 0 }
+        if h > 20.0 && h < 21.5 { return (h - 20.0) / 1.5 }
+        if h > 21.5 || h < 4.0 { return 1.0 }
+        if h >= 4.0 && h < 5.5 { return 1.0 - (h - 4.0) / 1.5 }
+        return 0
+    }
+}
+
+/// Tiny seeded PRNG so star placement is stable per strip but varies between strips.
+private struct SeededRNG {
+    var state: UInt64
+    init(seed: UInt64) { self.state = seed == 0 ? 0xdeadbeef : seed }
+    mutating func next() -> Double {
+        state = state &* 6364136223846793005 &+ 1442695040888963407
+        return Double((state >> 11) & 0x1FFFFFFFFFFFFF) / Double(1 << 53)
+    }
+}
+
+private struct StarPoint {
+    let x: Double          // 0..1
+    let y: Double          // 0..1
+    let size: CGFloat      // pixel radius
+    let brightness: Double // 0..1
+}
+
+private enum StarField {
+    static func points(rng: SeededRNG, count: Int) -> [StarPoint] {
+        var rng = rng
+        var out: [StarPoint] = []
+        out.reserveCapacity(count)
+        for _ in 0..<count {
+            let x = rng.next()
+            let y = rng.next()
+            // Bias size: most stars tiny, a few brighter
+            let r = rng.next()
+            let size: CGFloat = r < 0.85 ? 0.7 : (r < 0.97 ? 1.2 : 1.8)
+            let brightness = 0.45 + 0.55 * rng.next()
+            out.append(StarPoint(x: x, y: y, size: size, brightness: brightness))
+        }
+        return out
     }
 }
 
@@ -908,6 +1074,8 @@ private struct WhyThisPlanSheet: View {
     let trip: TripModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
+    @State private var devTapCount: Int = 0
+    private var devUnlocked: Bool { devTapCount >= 5 }
 
     private var profile: UserProfileModel? {
         // Pull the first profile from the same context the trip lives in.
@@ -963,46 +1131,56 @@ private struct WhyThisPlanSheet: View {
                 VStack(alignment: .leading, spacing: Tokens.s5) {
                     header
 
-                    section("Your inputs") {
-                        row("Origin", "\(trip.originIATA) — \(trip.originTZ)")
-                        row("Destination", "\(trip.destinationIATA) — \(trip.destinationTZ)")
-                        if let p = profile {
-                            row("Habitual bedtime", minutesToHHMM(p.habitualBedtimeMinutes))
-                            row("Habitual wake", minutesToHHMM(p.habitualWaketimeMinutes))
-                            row("Chronotype", p.chronotype.displayName)
-                            row("Caffeine", p.useCaffeine ? "yes" : "no")
-                            row("Melatonin", p.useMelatonin ? "yes" : "no")
-                        }
-                        row("Departure", absDate(trip.departureDate, in: originTZ))
-                        row("Arrival", absDate(trip.arrivalDate, in: destTZ))
-                    }
+                    // The PRC diagram with the user's planned light/sleep windows overlaid —
+                    // single biggest trust builder. Lets you SEE that the algorithm puts your
+                    // seek-light window in the delay zone and your sleep window in the avoid-light zone.
+                    prcDiagramSection
 
-                    section("The math") {
-                        row("Signed time-zone delta",
-                            String(format: "%+.1f h", signedDelta),
-                            note: "Positive = east. Capped at ±12 h to pick the shorter direction.")
-                        row("Direction", direction)
-                        row("Base shift / day",
-                            String(format: "%.2f h", baseShift),
-                            note: "East = 1.00 h (intrinsic period ~24.2 h makes advances harder); west = 1.75 h.")
-                        row("Chronotype multiplier",
-                            String(format: "%.2f×", chronoMultiplier),
-                            note: chronotypeNote)
-                        row("Effective shift / day",
-                            String(format: "%.2f h", effectiveShift))
-                        row("Pre-trip days planned",
-                            "\(preTripDays)",
-                            note: "ceil(|delta| / effective shift), capped at \(Planner.maxPreTripDays).")
-                        row("Estimated CBTmin",
-                            String(format: "wake − %.1f h", cbtMinHours),
-                            note: "Light after CBTmin → advance; before → delay. Source: Khalsa 2003; Burgess & Eastman 2005.")
+                    // For long-haul flights, a mini timeline of the flight with CBTmin marked.
+                    flightStripSection
+
+                    if devUnlocked {
+                        section("Your inputs") {
+                            row("Origin", "\(trip.originIATA) — \(trip.originTZ)")
+                            row("Destination", "\(trip.destinationIATA) — \(trip.destinationTZ)")
+                            if let p = profile {
+                                row("Habitual bedtime", minutesToHHMM(p.habitualBedtimeMinutes))
+                                row("Habitual wake", minutesToHHMM(p.habitualWaketimeMinutes))
+                                row("Chronotype", p.chronotype.displayName)
+                                row("Caffeine", p.useCaffeine ? "yes" : "no")
+                                row("Melatonin", p.useMelatonin ? "yes" : "no")
+                            }
+                            row("Departure", absDate(trip.departureDate, in: originTZ))
+                            row("Arrival", absDate(trip.arrivalDate, in: destTZ))
+                        }
+
+                        section("The math") {
+                            row("Signed time-zone delta",
+                                String(format: "%+.1f h", signedDelta),
+                                note: "Positive = east. Capped at ±12 h to pick the shorter direction.")
+                            row("Direction", direction)
+                            row("Base shift / day",
+                                String(format: "%.2f h", baseShift),
+                                note: "East = 1.00 h (intrinsic period ~24.2 h makes advances harder); west = 1.75 h.")
+                            row("Chronotype multiplier",
+                                String(format: "%.2f×", chronoMultiplier),
+                                note: chronotypeNote)
+                            row("Effective shift / day",
+                                String(format: "%.2f h", effectiveShift))
+                            row("Pre-trip days planned",
+                                "\(preTripDays)",
+                                note: "ceil(|delta| / effective shift), capped at \(Planner.maxPreTripDays).")
+                            row("Estimated CBTmin",
+                                String(format: "wake − %.1f h", cbtMinHours),
+                                note: "Light after CBTmin → advance; before → delay. Source: Khalsa 2003; Burgess & Eastman 2005.")
+                        }
                     }
 
                     section("What gets emitted each day") {
                         bullet("Sleep window — shifted by daily increment toward destination time.")
-                        bullet("Seek-light window — 3 h, positioned relative to CBTmin per direction.")
-                        bullet("Avoid-light window — 3 h, opposite side of CBTmin.")
-                        bullet("Anchor meal — \(profile?.useMelatonin == true ? "" : "")~45 min after wake; entrains peripheral (liver/gut) clocks.")
+                        bullet("Seek-light window — 4 h on the side of CBTmin that drives your direction (Burgess 2011).")
+                        bullet("Avoid-light window — 4 h on the opposite side of CBTmin.")
+                        bullet("Anchor meal — ~45 min after wake; entrains peripheral (liver/gut) clocks.")
                         bullet("Exercise window — \(signedDelta > 0 ? "morning aerobic (advance)" : "late-afternoon aerobic (delay)").")
                         if let p = profile, p.useMelatonin {
                             bullet("Melatonin: \(melatoninDose).")
@@ -1014,15 +1192,17 @@ private struct WhyThisPlanSheet: View {
 
                     section("In-flight (if flight ≥ 4 h)") {
                         if signedDelta > 0 {
-                            bullet("Mid-flight nap window — eyemask, dim cabin (advances clock).")
-                            bullet("Avoid caffeine 4 h before that nap.")
+                            bullet("4 h BEFORE departure-tz CBTmin → SLEEP (eyemask, dark cabin). Sleep is the most reliable form of darkness in flight.")
+                            bullet("4 h AFTER departure-tz CBTmin → SEEK LIGHT (window shade, cabin lights) to advance.")
+                            bullet("Outside both windows → flexible rest.")
                         } else if signedDelta < 0 {
-                            bullet("Stay awake mid-flight — open shade, cabin lights (delays clock).")
-                            bullet("Caffeine OK during this window.")
-                            bullet("Optional rest in late flight if tired.")
+                            bullet("4 h BEFORE departure-tz CBTmin → SEEK LIGHT to delay your clock westward.")
+                            bullet("4 h AFTER departure-tz CBTmin → SLEEP (eyemask, dark cabin). Light here would advance you (wrong direction).")
+                            bullet("Outside both windows → flexible rest.")
                         } else {
                             bullet("No specific in-flight protocol — destination is in your time zone.")
                         }
+                        bullet("Caffeine: avoid for the 4 h leading into any sleep window.")
                     }
 
                     section("What we don't model (yet)") {
@@ -1033,12 +1213,37 @@ private struct WhyThisPlanSheet: View {
                     }
 
                     section("Sources") {
-                        sourceLine("Eastman & Burgess (2009)", "How to travel the world without jet lag")
-                        sourceLine("Burgess (2010)", "Melatonin treatment to phase shift")
-                        sourceLine("Khalsa et al. (2003)", "A phase response curve to single bright light pulses")
-                        sourceLine("Czeisler (1999)", "Stability, precision, and near-24-hour period of the human circadian pacemaker")
-                        sourceLine("Burke et al. (2015)", "Effects of caffeine on the human circadian clock in vivo and in vitro")
-                        sourceLine("Wehrens et al. (2017)", "Meal timing regulates the human circadian system")
+                        sourceLine("Burgess HJ (2011)",
+                                   "Using Bright Light and Melatonin to Reduce Jet Lag — primary protocol; 4h windows, melatonin timing, daily shift caps.")
+                        sourceLine("Roach & Sargent (2019)",
+                                   "Interventions to Minimize Jet Lag After Westward and Eastward Flight — confirms departure-tz CBTmin anchor for in-flight.")
+                        sourceLine("Eastman & Burgess (2009)",
+                                   "How to Travel the World Without Jet Lag — protocol synthesis.")
+                        sourceLine("Revell & Eastman (2005)",
+                                   "How to trick mother nature... — evidence base for the ±4h light windows.")
+                        sourceLine("Khalsa et al. (2003)",
+                                   "A phase response curve to single bright light pulses — PRC shape.")
+                        sourceLine("Lockley (Timeshifter)",
+                                   "\"Sleep equals dark for the circadian clock\" — sleeping in a seek-light window worsens jet lag.")
+                    }
+
+                    // Tiny footer — version text doubles as the dev-section unlock
+                    // (tap 5× to reveal the "Your inputs" + "The math" debug sections).
+                    HStack(spacing: 6) {
+                        Text("Version \(appVersionString)")
+                            .font(Tokens.caption)
+                            .foregroundStyle(Tokens.textTertiary)
+                        if devUnlocked {
+                            Text("· dev")
+                                .font(Tokens.caption)
+                                .foregroundStyle(Tokens.accent)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.top, Tokens.s4)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        devTapCount += 1
                     }
 
                     Spacer(minLength: Tokens.s8)
@@ -1154,6 +1359,258 @@ private struct WhyThisPlanSheet: View {
         let f = DateFormatter()
         f.timeZone = tz
         f.dateFormat = "EEE d MMM, HH:mm zzz"
+        return f.string(from: d)
+    }
+
+    // MARK: - Visual sections
+
+    private var prcDiagramSection: some View {
+        VStack(alignment: .leading, spacing: Tokens.s3) {
+            Text("YOUR PLAN, ON THE PHASE-RESPONSE CURVE")
+                .font(Tokens.captionStrong)
+                .foregroundStyle(Tokens.textTertiary)
+                .tracking(1.2)
+            VStack(alignment: .leading, spacing: Tokens.s3) {
+                PRCDiagramView(direction: signedDelta == 0 ? 0 : (signedDelta > 0 ? 1 : -1))
+                    .frame(height: 150)
+                Text("Light in the 4 hours \(signedDelta >= 0 ? "after" : "before") your CBTmin (~3 h before wake) is the strongest \(signedDelta >= 0 ? "advance" : "delay") cue. The opposite 4-hour window is when sleep — i.e. darkness — protects the shift.")
+                    .font(Tokens.caption)
+                    .foregroundStyle(Tokens.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(Tokens.s4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: Tokens.radiusLarge, style: .continuous)
+                    .fill(Tokens.bgBase)
+            )
+        }
+    }
+
+    @ViewBuilder
+    private var flightStripSection: some View {
+        let flightDur = trip.arrivalDate.timeIntervalSince(trip.departureDate)
+        if flightDur >= 4 * 3600, signedDelta != 0 {
+            VStack(alignment: .leading, spacing: Tokens.s3) {
+                Text("YOUR FLIGHT, MAPPED TO CBTmin")
+                    .font(Tokens.captionStrong)
+                    .foregroundStyle(Tokens.textTertiary)
+                    .tracking(1.2)
+                VStack(alignment: .leading, spacing: Tokens.s3) {
+                    FlightStripView(trip: trip, originTZ: originTZ,
+                                     cbtMinHoursBeforeWake: cbtMinHours,
+                                     habitualWakeMinutes: profile?.habitualWaketimeMinutes ?? (7 * 60),
+                                     direction: signedDelta > 0 ? 1 : -1)
+                        .frame(height: 86)
+                    Text("Departure-tz CBTmin marks the pivot. Per Burgess (2011) the algorithm puts \(signedDelta > 0 ? "sleep BEFORE and seek-light AFTER" : "seek-light BEFORE and sleep AFTER") it. Sleep is how you execute \"avoid light\" in flight.")
+                        .font(Tokens.caption)
+                        .foregroundStyle(Tokens.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(Tokens.s4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: Tokens.radiusLarge, style: .continuous)
+                        .fill(Tokens.bgBase)
+                )
+            }
+        } else {
+            EmptyView()
+        }
+    }
+
+    private var appVersionString: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "1.0"
+        let build = info?["CFBundleVersion"] as? String ?? "—"
+        return "\(version) (\(build))"
+    }
+}
+
+// MARK: - PRC Diagram (small, owned visualization)
+
+/// Stylized phase-response curve. X axis = hours relative to CBTmin (-12 to +12).
+/// Y axis = direction of phase shift (delay below center, advance above).
+/// Two colored bands mark the 4h windows on either side of CBTmin (Burgess 2011).
+private struct PRCDiagramView: View {
+    /// +1 east, -1 west, 0 none. Drives which band is the "active" highlight.
+    let direction: Int
+
+    var body: some View {
+        Canvas { ctx, size in
+            let w = size.width
+            let h = size.height
+            let centerY = h * 0.55
+            let amp: CGFloat = h * 0.30
+
+            // Background bands: highlight the active 4h window per direction
+            let leftBandX = w * (1.0 / 6.0) - w * (4.0/24.0) / 2.0
+            let leftBandW = w * (4.0/24.0)
+            let rightBandX = w * (5.0/6.0) - w * (4.0/24.0) / 2.0
+            // 12h to either side of CBTmin spans the half-width; 4h = (4/12)*halfWidth = (4/24)*w each.
+            // CBTmin is at the center: x = w/2.
+            let cbtX = w / 2
+            let oneHourW = w / 24.0
+            let preBand = CGRect(x: cbtX - 4 * oneHourW, y: 0, width: 4 * oneHourW, height: h)
+            let postBand = CGRect(x: cbtX, y: 0, width: 4 * oneHourW, height: h)
+            _ = leftBandX; _ = leftBandW; _ = rightBandX  // (kept for clarity if revisited)
+
+            // Sleep band color (cool indigo) and seek-light band color (warm orange).
+            let advanceColor = Color(red: 0.95, green: 0.62, blue: 0.32)  // warm
+            let delayColor   = Color(red: 0.20, green: 0.30, blue: 0.55)  // cool indigo
+
+            // For east (advance): pre-CBTmin = sleep (cool), post-CBTmin = seek-light (warm).
+            // For west (delay):   pre-CBTmin = seek-light (warm), post-CBTmin = sleep (cool).
+            let preColor: Color  = direction >= 0 ? delayColor : advanceColor
+            let postColor: Color = direction >= 0 ? advanceColor : delayColor
+            let preActive  = direction != 0
+            let postActive = direction != 0
+
+            ctx.fill(Path(preBand),  with: .color(preColor.opacity(preActive ? 0.22 : 0.10)))
+            ctx.fill(Path(postBand), with: .color(postColor.opacity(postActive ? 0.22 : 0.10)))
+
+            // Axis line
+            var axis = Path()
+            axis.move(to: CGPoint(x: 0, y: centerY))
+            axis.addLine(to: CGPoint(x: w, y: centerY))
+            ctx.stroke(axis, with: .color(.gray.opacity(0.28)), style: StrokeStyle(lineWidth: 0.8, dash: [3, 3]))
+
+            // CBTmin tick
+            var cbt = Path()
+            cbt.move(to: CGPoint(x: cbtX, y: centerY - amp - 8))
+            cbt.addLine(to: CGPoint(x: cbtX, y: centerY + amp + 8))
+            ctx.stroke(cbt, with: .color(.gray.opacity(0.5)), style: StrokeStyle(lineWidth: 1.0))
+
+            // PRC curve approximation: sine that swings from delay (negative, BEFORE CBTmin)
+            // through zero AT CBTmin, into advance (positive, AFTER CBTmin), with steep slopes
+            // in the 3–6h windows on either side. We use a damped sine for visual fidelity.
+            var curve = Path()
+            let samples = 200
+            for i in 0...samples {
+                let t = Double(i) / Double(samples)             // 0..1
+                let hours = (t - 0.5) * 24.0                    // -12..+12
+                // Damped sinusoid: value > 0 means advance, < 0 means delay.
+                let envelope = exp(-pow(hours / 6.0, 2))         // peaks near ±0, falls off
+                let raw = sin(.pi * hours / 12.0) * envelope     // negative pre-CBTmin, positive post
+                let y = centerY - amp * CGFloat(raw)
+                let x = CGFloat(t) * w
+                if i == 0 { curve.move(to: CGPoint(x: x, y: y)) }
+                else      { curve.addLine(to: CGPoint(x: x, y: y)) }
+            }
+            ctx.stroke(curve, with: .color(.primary.opacity(0.85)), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+
+            // Labels
+            ctx.draw(Text("delay")
+                        .font(.system(size: 9, weight: .medium, design: .rounded))
+                        .foregroundColor(.gray),
+                     at: CGPoint(x: 22, y: centerY + amp - 4))
+            ctx.draw(Text("advance")
+                        .font(.system(size: 9, weight: .medium, design: .rounded))
+                        .foregroundColor(.gray),
+                     at: CGPoint(x: w - 28, y: centerY - amp + 4))
+            ctx.draw(Text("CBTmin")
+                        .font(.system(size: 9, weight: .semibold, design: .rounded))
+                        .foregroundColor(.primary.opacity(0.65)),
+                     at: CGPoint(x: cbtX, y: centerY + amp + 16))
+        }
+        .accessibilityLabel("Phase response curve diagram")
+    }
+}
+
+// MARK: - Flight strip mini-timeline
+
+/// Horizontal mini-timeline of a single flight, with departure-tz CBTmin marked
+/// and the seek-light/sleep windows colored per direction (Burgess 2011).
+private struct FlightStripView: View {
+    let trip: TripModel
+    let originTZ: TimeZone
+    let cbtMinHoursBeforeWake: Double
+    let habitualWakeMinutes: Int
+    /// +1 east, -1 west.
+    let direction: Int
+
+    private var depCBTmin: Date {
+        // Pick the wake instance (today / +1 / +2) closest to flight midpoint.
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = originTZ
+        let depDayStart = cal.startOfDay(for: trip.departureDate)
+        let candidates: [Date] = (0...2).compactMap { (offset: Int) -> Date? in
+            guard let day = cal.date(byAdding: Calendar.Component.day, value: offset, to: depDayStart) else { return nil }
+            let wake = CircadianMath.dateAtMinutes(habitualWakeMinutes, onDay: day, timeZone: originTZ)
+            return wake.addingTimeInterval(-cbtMinHoursBeforeWake * 3600)
+        }
+        let mid = trip.departureDate.addingTimeInterval(trip.arrivalDate.timeIntervalSince(trip.departureDate) / 2)
+        return candidates.min { abs($0.timeIntervalSince(mid)) < abs($1.timeIntervalSince(mid)) }
+            ?? mid
+    }
+
+    private func xPos(_ d: Date, width: CGFloat) -> CGFloat {
+        let flightDur = trip.arrivalDate.timeIntervalSince(trip.departureDate)
+        guard flightDur > 0 else { return 0 }
+        let t = d.timeIntervalSince(trip.departureDate) / flightDur
+        return CGFloat(min(max(t, 0), 1)) * width
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            let cbtX = xPos(depCBTmin, width: w)
+            let preStart = xPos(depCBTmin.addingTimeInterval(-4 * 3600), width: w)
+            let postEnd  = xPos(depCBTmin.addingTimeInterval(4 * 3600), width: w)
+
+            let advanceColor = Color(red: 0.95, green: 0.62, blue: 0.32)
+            let delayColor   = Color(red: 0.20, green: 0.30, blue: 0.55)
+            let preColor: Color  = direction >= 0 ? delayColor : advanceColor
+            let postColor: Color = direction >= 0 ? advanceColor : delayColor
+
+            ZStack(alignment: .topLeading) {
+                // Track
+                Capsule()
+                    .fill(Color.secondary.opacity(0.14))
+                    .frame(width: w, height: 24)
+                    .position(x: w/2, y: h/2)
+
+                // Pre-CBTmin window
+                if preStart < cbtX {
+                    Capsule()
+                        .fill(preColor.opacity(0.85))
+                        .frame(width: max(0, cbtX - max(preStart, 0)), height: 22)
+                        .position(x: (max(preStart, 0) + cbtX) / 2, y: h/2)
+                }
+                // Post-CBTmin window
+                if postEnd > cbtX {
+                    Capsule()
+                        .fill(postColor.opacity(0.85))
+                        .frame(width: max(0, min(postEnd, w) - cbtX), height: 22)
+                        .position(x: (cbtX + min(postEnd, w)) / 2, y: h/2)
+                }
+
+                // CBTmin tick
+                Rectangle()
+                    .fill(Color.primary.opacity(0.7))
+                    .frame(width: 1.2, height: 36)
+                    .position(x: cbtX, y: h/2)
+                Text("CBTmin")
+                    .font(.system(size: 9, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Tokens.textPrimary.opacity(0.7))
+                    .position(x: max(28, min(w - 28, cbtX)), y: h/2 + 28)
+
+                // Departure / arrival labels
+                Text("✈ \(timeStr(trip.departureDate))")
+                    .font(.system(size: 9, weight: .medium, design: .rounded))
+                    .foregroundStyle(Tokens.textTertiary)
+                    .position(x: 28, y: h/2 - 22)
+                Text("\(timeStr(trip.arrivalDate)) ✈")
+                    .font(.system(size: 9, weight: .medium, design: .rounded))
+                    .foregroundStyle(Tokens.textTertiary)
+                    .position(x: w - 28, y: h/2 - 22)
+            }
+        }
+        .accessibilityLabel("Flight strip with CBTmin and PRC windows")
+    }
+
+    private func timeStr(_ d: Date) -> String {
+        let f = DateFormatter(); f.timeZone = originTZ; f.dateFormat = "HH:mm"
         return f.string(from: d)
     }
 }

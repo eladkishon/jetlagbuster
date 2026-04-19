@@ -99,9 +99,13 @@ final class PlannerTests: XCTestCase {
         let plan = Planner.generate(trip: trip, profile: profile())
         XCTAssertFalse(plan.isNoAdapt)
         XCTAssertEqual(plan.direction, .west, "Tokyo should adapt westward via shorter-way-around")
-        // Westward should NOT emit melatonin in pre-trip
-        let preTripMelatonin = plan.actions.filter { $0.kind == .melatonin }
-        XCTAssertEqual(preTripMelatonin.count, 0, "Westward plans should not include melatonin in this simplified model")
+        // Westward MAY emit melatonin (opt-in for shifts >= 4h, with uncertainty disclaimer per Burgess 2011).
+        // The presence is allowed; the rationale text must flag it as optional/uncertain.
+        let westMelatonin = plan.actions.filter { $0.kind == .melatonin }
+        for m in westMelatonin {
+            XCTAssertTrue(m.rationale.lowercased().contains("optional") || m.rationale.lowercased().contains("uncertain"),
+                          "Westward melatonin must be flagged as optional/uncertain (Burgess 2011)")
+        }
 
         // Should contain light-seeking and light-avoidance actions
         XCTAssertTrue(plan.actions.contains { $0.kind == .seekLight })
@@ -196,6 +200,109 @@ final class PlannerTests: XCTestCase {
             let endSeconds = Int(action.endsAt.timeIntervalSince1970) % (15 * 60)
             XCTAssertEqual(startSeconds, 0, "\(action.kind) start not rounded: \(action.startsAt)")
             XCTAssertEqual(endSeconds, 0, "\(action.kind) end not rounded: \(action.endsAt)")
+        }
+    }
+
+    // MARK: - Burgess in-flight protocol (CBTmin-anchored 4h windows)
+
+    /// Westward red-eye: BKK→TLV. Departure 21:00 BKK (= 17:00 TLV);
+    /// arrival 06:00 BKK next day (= 02:00 TLV). User habit 23:00–07:00 BKK
+    /// → BKK CBTmin = 04:00 BKK. Per Burgess, 04:00–08:00 BKK should be SLEEP
+    /// (4h post-CBTmin = avoid-light = sleep).
+    func testWestwardRedEyeEmitsInFlightSleep() {
+        let dep = date(2026, 6, 1, 21, 0, tz: "Asia/Bangkok")
+        let arr = date(2026, 6, 2, 6, 0, tz: "Asia/Bangkok")  // 9h flight in BKK time
+        let trip = TripInput(
+            originTZ: "Asia/Bangkok", destinationTZ: "Asia/Jerusalem",
+            departureDate: dep, arrivalDate: arr
+        )
+        let plan = Planner.generate(trip: trip, profile: profile())
+        XCTAssertEqual(plan.direction, .west)
+
+        // Expected nap window: 04:00–06:00 BKK (clipped from 04:00–08:00 by flight end)
+        let bkkCbtMin = date(2026, 6, 2, 4, 0, tz: "Asia/Bangkok")
+        let inFlightNaps = plan.actions.filter { action in
+            action.kind == .nap && action.startsAt >= dep && action.endsAt <= arr
+        }
+        XCTAssertFalse(inFlightNaps.isEmpty, "Westward red-eye must emit an in-flight .nap (Burgess 2011)")
+        let napStart = inFlightNaps.first!.startsAt
+        XCTAssertEqual(napStart.timeIntervalSince(bkkCbtMin), 0, accuracy: 30 * 60,
+                       "Westward in-flight nap should start at BKK CBTmin (~04:00 BKK)")
+
+        // No .seekLight should span the whole flight — it must be the pre-CBTmin chunk only
+        let inFlightSeekLights = plan.actions.filter { action in
+            action.kind == .seekLight && action.startsAt < arr && action.endsAt > dep
+        }
+        for sl in inFlightSeekLights {
+            XCTAssertLessThanOrEqual(sl.endsAt, bkkCbtMin.addingTimeInterval(15 * 60),
+                                     "Westward in-flight seek-light must end at/before CBTmin")
+        }
+    }
+
+    /// Eastward overnight long-haul: JFK→LHR with arrival 11:00 LON (= 06:00 NYC),
+    /// giving a 9h flight that crosses NYC CBTmin (04:00) AND extends 2h past.
+    /// User habit 23:00–07:00 NYC → NYC CBTmin = 04:00 NYC.
+    /// Per Burgess: 00:00–04:00 NYC (pre-CBTmin) → SLEEP. 04:00–06:00 NYC (post-CBTmin clipped by arrival) → SEEK LIGHT.
+    func testEastwardOvernightEmitsSleepThenSeekLight() {
+        let dep = date(2026, 6, 1, 21, 0, tz: "America/New_York")
+        let arr = date(2026, 6, 2, 11, 0, tz: "Europe/London")
+        let trip = TripInput(
+            originTZ: "America/New_York", destinationTZ: "Europe/London",
+            departureDate: dep, arrivalDate: arr
+        )
+        let plan = Planner.generate(trip: trip, profile: profile())
+        XCTAssertEqual(plan.direction, .east)
+
+        let inFlight = plan.actions.filter { $0.startsAt >= dep && $0.endsAt <= arr }
+        let naps = inFlight.filter { $0.kind == .nap }
+        let seekLights = inFlight.filter { $0.kind == .seekLight }
+        XCTAssertFalse(naps.isEmpty, "Eastward overnight must emit in-flight .nap before CBTmin")
+        XCTAssertFalse(seekLights.isEmpty, "Eastward overnight must emit in-flight .seekLight after CBTmin")
+
+        // Sanity: nap must come before seekLight (pre-CBTmin then post-CBTmin)
+        if let nap = naps.first, let sl = seekLights.first {
+            XCTAssertLessThanOrEqual(nap.startsAt, sl.startsAt,
+                                     "Pre-CBTmin nap should precede post-CBTmin seek-light (eastward)")
+        }
+    }
+
+    /// In-flight `.nap` and `.seekLight` must never overlap on the same minute.
+    func testInFlightNapAndSeekLightDoNotOverlap() {
+        let dep = date(2026, 6, 1, 21, 0, tz: "Asia/Bangkok")
+        let arr = date(2026, 6, 2, 6, 0, tz: "Asia/Bangkok")
+        let trip = TripInput(
+            originTZ: "Asia/Bangkok", destinationTZ: "Asia/Jerusalem",
+            departureDate: dep, arrivalDate: arr
+        )
+        let plan = Planner.generate(trip: trip, profile: profile())
+        let naps = plan.actions.filter { $0.kind == .nap }
+        let seekLights = plan.actions.filter { $0.kind == .seekLight }
+        for n in naps {
+            for s in seekLights {
+                let overlap = !(n.endsAt <= s.startsAt || s.endsAt <= n.startsAt)
+                XCTAssertFalse(overlap, ".nap [\(n.startsAt)–\(n.endsAt)] overlaps .seekLight [\(s.startsAt)–\(s.endsAt)]")
+            }
+        }
+    }
+
+    /// `.caffeineAvoid` must precede every in-flight `.nap` window when caffeine is enabled.
+    func testCaffeineAvoidPrecedesInFlightNap() {
+        let dep = date(2026, 6, 1, 21, 0, tz: "Asia/Bangkok")
+        let arr = date(2026, 6, 2, 6, 0, tz: "Asia/Bangkok")
+        let trip = TripInput(
+            originTZ: "Asia/Bangkok", destinationTZ: "Asia/Jerusalem",
+            departureDate: dep, arrivalDate: arr
+        )
+        let plan = Planner.generate(trip: trip, profile: profile(caffeine: true))
+        let inFlightNaps = plan.actions.filter { $0.kind == .nap && $0.startsAt >= dep && $0.endsAt <= arr }
+        for nap in inFlightNaps {
+            let avoidsCovering = plan.actions.contains { a in
+                a.kind == .caffeineAvoid &&
+                a.startsAt <= nap.startsAt &&
+                a.endsAt >= nap.startsAt
+            }
+            XCTAssertTrue(avoidsCovering,
+                          ".nap at \(nap.startsAt) lacks a preceding .caffeineAvoid window")
         }
     }
 }

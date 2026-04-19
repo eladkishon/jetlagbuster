@@ -80,13 +80,14 @@ public enum Chronotype: String, Codable, CaseIterable, Sendable {
         }
     }
 
-    /// Bias applied to CBTmin offset from wake. Larks have earlier CBTmin, owls later.
-    /// Standard is 2.5h before wake; larks ~3h, owls ~2h.
+    /// Bias applied to CBTmin offset from wake.
+    /// Burgess (2011): "CBTmin occurs 3 hours before your habitual wake-up time" (Carrier 1999).
+    /// Larks shift earlier (~3.5h), owls shift later (~2.5h).
     public var cbtMinHoursBeforeWake: Double {
         switch self {
-        case .earlyBird: return 3.0
-        case .neutral: return 2.5
-        case .nightOwl: return 2.0
+        case .earlyBird: return 3.5
+        case .neutral: return 3.0
+        case .nightOwl: return 2.5
         }
     }
 

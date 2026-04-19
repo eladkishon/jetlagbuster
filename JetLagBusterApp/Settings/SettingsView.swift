@@ -156,16 +156,46 @@ struct SettingsView: View {
                 Text("jetlagbuster shifts your circadian clock toward your destination using the light phase-response curve.")
                     .font(Tokens.body)
                     .foregroundStyle(Tokens.textPrimary)
-                Text("Pre-trip, small daily shifts in sleep, light, caffeine, and melatonin move your body clock up to ~3 hours per day — roughly 3× faster than natural drift.")
+                Text("Pre-trip, small daily shifts in sleep, light, caffeine, and melatonin move your body clock up to ~2 hours per day west and ~1.5 hours per day east — roughly twice as fast as natural drift.")
                     .font(Tokens.body)
                     .foregroundStyle(Tokens.textSecondary)
-                Text("Based on circadian research by Czeisler, Lockley and Eastman at Harvard Medical School.")
+                Text("Burgess (2011) protocol; Roach & Sargent (2019) for in-flight rules. Open about every assumption — see the \"Why this plan\" sheet on any trip for full math + sources.")
+                    .font(Tokens.caption)
+                    .foregroundStyle(Tokens.textTertiary)
+            }
+            .padding(Tokens.s4)
+            .cardBackground()
+
+            sectionHeader("Made by")
+            VStack(alignment: .leading, spacing: Tokens.s2) {
+                Text("Built solo by Elad Kishon.")
+                    .font(Tokens.bodyMedium)
+                    .foregroundStyle(Tokens.textPrimary)
+                Link(destination: URL(string: "mailto:elad.kishon@gmail.com?subject=jetlagbuster")!) {
+                    HStack(spacing: 6) {
+                        Ph.envelope.bold.resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .frame(width: 14, height: 14)
+                            .foregroundStyle(Tokens.accent)
+                        Text("elad.kishon@gmail.com")
+                            .font(Tokens.bodyMedium)
+                            .foregroundStyle(Tokens.accent)
+                    }
+                }
+                Text("Version \(appVersionString)")
                     .font(Tokens.caption)
                     .foregroundStyle(Tokens.textTertiary)
             }
             .padding(Tokens.s4)
             .cardBackground()
         }
+    }
+
+    private var appVersionString: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "1.0"
+        let build = info?["CFBundleVersion"] as? String ?? "—"
+        return "\(version) (\(build))"
     }
 
     private var divider: some View {

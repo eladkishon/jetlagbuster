@@ -7,12 +7,11 @@ enum DemoSeeder {
         guard ProcessInfo.processInfo.arguments.contains("--seed-demo") else { return }
         let ctx = ModelContext(container)
 
-        // Wipe
+        // Wipe so re-running is idempotent.
         try? ctx.delete(model: UserProfileModel.self)
         try? ctx.delete(model: TripModel.self)
         try? ctx.delete(model: PlanActionModel.self)
 
-        // Profile
         let profile = UserProfileModel(
             habitualBedtimeMinutes: 23 * 60,
             habitualWaketimeMinutes: 7 * 60,
@@ -21,7 +20,6 @@ enum DemoSeeder {
         )
         ctx.insert(profile)
 
-        // Trip — NYC → LON departing in 4 days
         let dep = Calendar.current.date(byAdding: .day, value: 4, to: Date())!
         var depComps = Calendar.current.dateComponents([.year, .month, .day], from: dep)
         depComps.hour = 20; depComps.minute = 30

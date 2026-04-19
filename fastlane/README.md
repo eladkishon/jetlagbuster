@@ -39,6 +39,30 @@ Register the app in App Store Connect (idempotent)
 
 Upload metadata + screenshots, then submit the latest TestFlight build for App Store review
 
+### ios upload_screenshots
+
+```sh
+[bundle exec] fastlane ios upload_screenshots
+```
+
+Upload screenshots + metadata only (no review submission)
+
+### ios frame
+
+```sh
+[bundle exec] fastlane ios frame
+```
+
+Frame all iPhone screenshots with device frames + titles
+
+### ios watch_shots
+
+```sh
+[bundle exec] fastlane ios watch_shots
+```
+
+Boot Apple Watch sim, install app with --seed-demo, capture screenshots
+
 ### ios beta
 
 ```sh
