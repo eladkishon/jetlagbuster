@@ -36,6 +36,7 @@ struct HomeScreen: View {
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
+                .sharedBackgroundVisibility(.hidden)
                 if !activeTrips.isEmpty {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button { showPlan = true } label: {
