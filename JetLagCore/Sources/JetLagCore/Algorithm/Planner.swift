@@ -196,6 +196,12 @@ public enum Planner {
                     rationale: "0.5 mg fast-release melatonin, 5h before bedtime — matches the advance PRC peak."
                 ))
             }
+            // Morning aerobic exercise also advances the clock — moderate zeitgeber (Buxton 2003).
+            let exStart = wakeTime.addingTimeInterval(1 * 3600)
+            out.append(PlannedAction(
+                kind: .exercise, startsAt: exStart, endsAt: exStart.addingTimeInterval(2 * 3600),
+                rationale: "Morning aerobic exercise nudges your clock earlier — a moderate but real zeitgeber alongside light."
+            ))
         } else if direction == .west {
             // Seek light: 3h window ending at CBTmin (pre-CBTmin = delay zone).
             out.append(PlannedAction(
@@ -209,14 +215,30 @@ public enum Planner {
                 startsAt: cbtMin, endsAt: cbtMin.addingTimeInterval(3 * 3600),
                 rationale: "Block early-morning light so your clock doesn't get pulled earlier."
             ))
-            // Optional westward melatonin for large shifts (>8h): 0.5 mg on awakening.
-            if profile.useMelatonin && abs(shiftHours) >= 8 {
+            // Westward melatonin: 0.5 mg on awakening helps delay the clock when the user opts in.
+            // Effect is weaker than eastward melatonin (Burgess 2010) but still measurable for shifts ≥4h.
+            if profile.useMelatonin && abs(shiftHours) >= 4 {
                 out.append(PlannedAction(
                     kind: .melatonin, startsAt: wakeTime, endsAt: wakeTime,
-                    rationale: "0.5 mg melatonin on waking — helps delay your clock for large westward shifts."
+                    rationale: "0.5 mg melatonin on waking — gentle delay signal. Westward melatonin is weaker than eastward but still helps."
                 ))
             }
+            // Late-afternoon exercise delays the clock — useful for westward.
+            let exStart = bedTime.addingTimeInterval(-5 * 3600)
+            out.append(PlannedAction(
+                kind: .exercise, startsAt: exStart, endsAt: exStart.addingTimeInterval(2 * 3600),
+                rationale: "Late-afternoon aerobic exercise nudges your clock later — supports the westward delay."
+            ))
         }
+
+        // Anchor meal — single point event at destination breakfast time. Meals entrain
+        // peripheral oscillators (liver, gut) which lag the brain's master clock; eating
+        // on local time speeds whole-body adaptation. (Wehrens 2017; Lewis 2020.)
+        let mealTime = wakeTime.addingTimeInterval(0.75 * 3600)  // ~45 min after wake
+        out.append(PlannedAction(
+            kind: .meal, startsAt: mealTime, endsAt: mealTime,
+            rationale: "Eat a real meal here to entrain your peripheral clocks (liver, gut) to local time."
+        ))
 
         if profile.useCaffeine {
             // Caffeine OK: 1h after wake to 9h before bed (Burke 2015; ~5–7h half-life).

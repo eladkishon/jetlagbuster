@@ -9,6 +9,8 @@ public enum ActionKind: String, Codable, CaseIterable, Sendable {
     case caffeineOK
     case caffeineAvoid
     case melatonin
+    case meal               // anchor meal time at destination (entrains peripheral clocks)
+    case exercise           // morning aerobic exercise advances; afternoon/evening delays
 
     public var displayName: String {
         switch self {
@@ -20,6 +22,8 @@ public enum ActionKind: String, Codable, CaseIterable, Sendable {
         case .caffeineOK: return "Caffeine OK"
         case .caffeineAvoid: return "Avoid caffeine"
         case .melatonin: return "Melatonin"
+        case .meal: return "Anchor meal"
+        case .exercise: return "Exercise"
         }
     }
 
@@ -33,6 +37,8 @@ public enum ActionKind: String, Codable, CaseIterable, Sendable {
         case .caffeineOK: return "cup.and.saucer.fill"
         case .caffeineAvoid: return "nosign"
         case .melatonin: return "pill.fill"
+        case .meal: return "fork.knife"
+        case .exercise: return "figure.run"
         }
     }
 }

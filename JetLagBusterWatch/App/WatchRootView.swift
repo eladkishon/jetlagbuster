@@ -149,11 +149,15 @@ struct WatchTodayView: View {
     private func kindColor(_ kind: ActionKind) -> Color {
         switch kind {
         case .sleep: return Color(red: 0.45, green: 0.55, blue: 0.95)
+        case .nap: return Color(red: 0.55, green: 0.62, blue: 0.85)
+        case .sleepIfPossible: return Color(red: 0.50, green: 0.58, blue: 0.85)
         case .seekLight: return Color(red: 0.98, green: 0.76, blue: 0.14)
         case .avoidLight: return Color(red: 0.55, green: 0.58, blue: 0.70)
         case .caffeineOK: return Color(red: 0.78, green: 0.55, blue: 0.30)
         case .caffeineAvoid: return Color(red: 0.55, green: 0.40, blue: 0.38)
         case .melatonin: return Color(red: 0.70, green: 0.48, blue: 0.98)
+        case .meal: return Color(red: 0.85, green: 0.50, blue: 0.38)
+        case .exercise: return Color(red: 0.30, green: 0.70, blue: 0.55)
         }
     }
 }

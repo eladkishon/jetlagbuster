@@ -55,6 +55,12 @@ enum Tokens {
         case .melatonin:
             let c = Color(red: 0.47, green: 0.29, blue: 0.64)              // violet
             return (c, c, .white)
+        case .meal:
+            let c = Color(red: 0.78, green: 0.42, blue: 0.30)              // terracotta
+            return (c, c, .white)
+        case .exercise:
+            let c = Color(red: 0.20, green: 0.56, blue: 0.45)              // teal/jade
+            return (c, c, .white)
         }
     }
 

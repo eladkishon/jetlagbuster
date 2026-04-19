@@ -37,6 +37,8 @@ struct ActionIcon: View {
         case .sleepIfPossible: return Ph.moon.bold
         case .caffeineOK, .caffeineAvoid: return Ph.coffee.bold
         case .melatonin: return Ph.pill.bold
+        case .meal: return Ph.forkKnife.bold
+        case .exercise: return Ph.personSimpleRun.bold
         }
     }
 

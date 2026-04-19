@@ -1,4 +1,5 @@
 import SwiftUI
+import SwiftData
 import JetLagCore
 import PhosphorSwift
 
@@ -6,6 +7,7 @@ struct PlanTimelineView: View {
     let trip: TripModel
     @State private var selected: PlanActionModel?
     @State private var now = Date()
+    @State private var showWhy = false
 
     var body: some View {
         ZStack {
@@ -19,9 +21,25 @@ struct PlanTimelineView: View {
         .navigationTitle(trip.destinationCity)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Tokens.bgBase, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { showWhy = true } label: {
+                    Ph.info.bold.resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: 22, height: 22)
+                        .foregroundStyle(Tokens.accent)
+                }
+                .accessibilityLabel("Why this plan")
+            }
+        }
         .sheet(item: $selected) { action in
             ActionDetailSheet(action: action, trip: trip)
                 .presentationDetents([.medium, .large])
+                .presentationBackground(Tokens.bgElev1)
+        }
+        .sheet(isPresented: $showWhy) {
+            WhyThisPlanSheet(trip: trip)
+                .presentationDetents([.large])
                 .presentationBackground(Tokens.bgElev1)
         }
         .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { now = $0 }
@@ -294,25 +312,42 @@ private struct DayBandRow: View {
     let trip: TripModel
 
     var body: some View {
-        HStack {
-            Text(dayLabel)
-                .font(Tokens.captionStrong)
-                .foregroundStyle(Tokens.textPrimary)
-            Spacer()
-            if let marker = specialMarker {
-                HStack(spacing: 4) {
-                    marker.icon
-                        .resizable().aspectRatio(contentMode: .fit)
-                        .frame(width: 12, height: 12)
-                    Text(marker.label)
+        VStack(spacing: 6) {
+            HStack {
+                Text(dayLabel)
+                    .font(Tokens.captionStrong)
+                    .foregroundStyle(Tokens.textPrimary)
+                Spacer()
+                if let marker = specialMarker {
+                    HStack(spacing: 4) {
+                        marker.icon
+                            .resizable().aspectRatio(contentMode: .fit)
+                            .frame(width: 12, height: 12)
+                        Text(marker.label)
+                    }
+                    .font(Tokens.caption)
+                    .foregroundStyle(Tokens.textSecondary)
                 }
-                .font(Tokens.caption)
-                .foregroundStyle(Tokens.textSecondary)
+                Spacer(minLength: 0)
+                Text(destLabel)
+                    .font(Tokens.captionStrong)
+                    .foregroundStyle(Tokens.textTertiary)
             }
-            Spacer(minLength: 0)
-            Text(destLabel)
-                .font(Tokens.captionStrong)
-                .foregroundStyle(Tokens.textTertiary)
+            HStack {
+                Text(trip.originIATA)
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .foregroundStyle(Tokens.textTertiary)
+                    .tracking(1.0)
+                Spacer()
+                Text("home time  ·  destination time")
+                    .font(.system(size: 9, weight: .medium))
+                    .foregroundStyle(Tokens.textTertiary.opacity(0.7))
+                Spacer()
+                Text(trip.destinationIATA)
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .foregroundStyle(Tokens.accent)
+                    .tracking(1.0)
+            }
         }
         .padding(.horizontal, Tokens.s4)
         .padding(.vertical, 10)
@@ -432,7 +467,13 @@ private struct HourStripView: View {
             let centerX = effectiveSideWidth + timelineWidth / 2
 
             ZStack(alignment: .topLeading) {
-                HourGrid(sideWidth: effectiveSideWidth, day: day, hourStart: hourRange.start, hourCount: visibleHourCount)
+                HourGrid(
+                    sideWidth: effectiveSideWidth,
+                    day: day,
+                    hourStart: hourRange.start,
+                    hourCount: visibleHourCount,
+                    originTZ: TimeZone(identifier: trip.originTZ) ?? .current
+                )
 
                 // Flight pill on its own right-side lane (outside the action pill zone)
                 if flightSpansThisDay {
@@ -601,37 +642,116 @@ private struct HourGrid: View {
     let day: PlanTimelineView.DayModel
     let hourStart: Int
     let hourCount: Int
+    let originTZ: TimeZone
 
     var body: some View {
         VStack(spacing: 0) {
             ForEach(0..<hourCount, id: \.self) { i in
                 let hour = hourStart + i
+                let moment = momentFor(hour: hour)
                 HStack(spacing: 0) {
-                    Text(hourLabel(hour, timeZone: day.displayTZ))
+                    Text(hourLabel(moment, timeZone: originTZ))
                         .font(Tokens.hourLabel)
                         .foregroundStyle(Tokens.textTertiary)
                         .frame(width: sideWidth, alignment: .leading)
                         .padding(.leading, Tokens.s4)
                     Rectangle().fill(Tokens.border).frame(height: 1)
-                    Text(hourLabel(hour, timeZone: day.destTZ))
+                    Text(hourLabel(moment, timeZone: day.destTZ))
                         .font(Tokens.hourLabel)
                         .foregroundStyle(Tokens.textTertiary)
                         .frame(width: sideWidth, alignment: .trailing)
                         .padding(.trailing, Tokens.s4)
                 }
                 .frame(height: Tokens.hourHeight, alignment: .top)
+                .background(DaylightTint.color(at: moment, timeZone: day.destTZ))
             }
         }
     }
 
-    private func hourLabel(_ hour: Int, timeZone: TimeZone) -> String {
+    /// Anchored to the day's displayTZ midnight, so hours slide visually with the
+    /// user's current location. Both columns then reformat the same moment in
+    /// origin (left) and destination (right) time zones.
+    private func momentFor(hour: Int) -> Date {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = day.displayTZ
-        let d = cal.date(byAdding: .hour, value: hour, to: day.date) ?? day.date
+        return cal.date(byAdding: .hour, value: hour, to: day.date) ?? day.date
+    }
+
+    private func hourLabel(_ moment: Date, timeZone: TimeZone) -> String {
         let f = DateFormatter()
         f.timeZone = timeZone
         f.dateFormat = "ha"
-        return f.string(from: d).lowercased()
+        return f.string(from: moment).lowercased()
+    }
+}
+
+/// Background daylight tint per hour — sunrise orange, midday blue, dusk violet, night navy.
+/// Reads the destination time zone so the user instinctively maps "what's the sky doing there".
+enum DaylightTint {
+    static func color(at moment: Date, timeZone: TimeZone) -> Color {
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = timeZone
+        let h = Double(cal.component(.hour, from: moment)) +
+                Double(cal.component(.minute, from: moment)) / 60.0
+
+        // Smooth piecewise gradient across 24h. Subtle (alpha ~0.10) so it doesn't
+        // overwhelm the action pills.
+        // Anchor colors:
+        //   00:00 deep navy — night
+        //   05:30 indigo    — pre-dawn
+        //   06:30 amber     — sunrise
+        //   09:00 sky cyan  — morning
+        //   13:00 pale blue — midday
+        //   17:00 warm gold — afternoon
+        //   19:00 magenta   — sunset
+        //   21:00 violet    — dusk
+        //   23:00 navy      — night
+        let stops: [(Double, Color)] = [
+            (0,    Color(red: 0.06, green: 0.07, blue: 0.18)),
+            (5.5,  Color(red: 0.17, green: 0.18, blue: 0.36)),
+            (6.5,  Color(red: 0.95, green: 0.62, blue: 0.32)),
+            (9.0,  Color(red: 0.62, green: 0.82, blue: 0.95)),
+            (13.0, Color(red: 0.74, green: 0.88, blue: 0.97)),
+            (17.0, Color(red: 0.97, green: 0.78, blue: 0.46)),
+            (19.0, Color(red: 0.92, green: 0.45, blue: 0.50)),
+            (21.0, Color(red: 0.40, green: 0.28, blue: 0.55)),
+            (23.0, Color(red: 0.10, green: 0.10, blue: 0.24)),
+            (24.0, Color(red: 0.06, green: 0.07, blue: 0.18))
+        ]
+        return interpolate(stops: stops, at: h).opacity(0.10)
+    }
+
+    private static func interpolate(stops: [(Double, Color)], at x: Double) -> Color {
+        guard let first = stops.first else { return .clear }
+        if x <= first.0 { return first.1 }
+        for i in 1..<stops.count {
+            let (x0, c0) = stops[i - 1]
+            let (x1, c1) = stops[i]
+            if x <= x1 {
+                let t = (x - x0) / max(0.0001, (x1 - x0))
+                return mix(c0, c1, t: t)
+            }
+        }
+        return stops.last!.1
+    }
+
+    private static func mix(_ a: Color, _ b: Color, t: Double) -> Color {
+        // SwiftUI Color doesn't expose components directly across platforms.
+        // Round-trip through UIColor for deterministic mixing on iOS.
+        #if canImport(UIKit)
+        let ua = UIColor(a), ub = UIColor(b)
+        var r1: CGFloat = 0, g1: CGFloat = 0, b1: CGFloat = 0, a1: CGFloat = 0
+        var r2: CGFloat = 0, g2: CGFloat = 0, b2: CGFloat = 0, a2: CGFloat = 0
+        ua.getRed(&r1, green: &g1, blue: &b1, alpha: &a1)
+        ub.getRed(&r2, green: &g2, blue: &b2, alpha: &a2)
+        let tt = CGFloat(t)
+        return Color(
+            red: Double(r1 + (r2 - r1) * tt),
+            green: Double(g1 + (g2 - g1) * tt),
+            blue: Double(b1 + (b2 - b1) * tt)
+        )
+        #else
+        return t < 0.5 ? a : b
+        #endif
     }
 }
 
@@ -774,6 +894,266 @@ private struct ActionDetailSheet: View {
             return "Avoiding caffeine 9+ hours before planned bedtime protects deep sleep, when circadian entrainment is strongest."
         case .melatonin:
             return "Low-dose (0.5 mg) fast-release melatonin ~5h before target bedtime signals 'dusk' to your clock. Higher doses cause grogginess without stronger phase-shift benefit."
+        case .meal:
+            return "Meal timing entrains your peripheral clocks (liver, gut) which lag behind the brain's master clock. Eating at destination meal times speeds whole-body adaptation."
+        case .exercise:
+            return "Aerobic exercise is a moderate zeitgeber. Morning exercise advances your clock (helps eastward); late-afternoon exercise delays it (helps westward)."
         }
+    }
+}
+
+// MARK: - Why this plan sheet (transparency / trust)
+
+private struct WhyThisPlanSheet: View {
+    let trip: TripModel
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var modelContext
+
+    private var profile: UserProfileModel? {
+        // Pull the first profile from the same context the trip lives in.
+        let descriptor = FetchDescriptor<UserProfileModel>()
+        return try? modelContext.fetch(descriptor).first
+    }
+
+    private var originTZ: TimeZone { TimeZone(identifier: trip.originTZ) ?? .current }
+    private var destTZ: TimeZone { TimeZone(identifier: trip.destinationTZ) ?? .current }
+
+    private var signedDelta: Double {
+        CircadianMath.signedDelta(
+            originTZ: originTZ, destinationTZ: destTZ,
+            departureDate: trip.departureDate, arrivalDate: trip.arrivalDate
+        )
+    }
+
+    private var direction: String {
+        if abs(signedDelta) < 0.5 { return "none" }
+        return signedDelta > 0 ? "east (phase advance)" : "west (phase delay)"
+    }
+
+    private var baseShift: Double {
+        signedDelta > 0 ? Planner.shiftPerDayEastHours : Planner.shiftPerDayWestHours
+    }
+
+    private var chronotype: Chronotype { profile?.chronotype ?? .neutral }
+
+    private var chronoMultiplier: Double {
+        chronotype.shiftMultiplier(eastward: signedDelta > 0)
+    }
+
+    private var effectiveShift: Double { baseShift * chronoMultiplier }
+
+    private var preTripDays: Int {
+        guard abs(signedDelta) >= Planner.noAdaptThresholdHours else { return 0 }
+        return min(Int(ceil(abs(signedDelta) / effectiveShift)), Planner.maxPreTripDays)
+    }
+
+    private var cbtMinHours: Double { chronotype.cbtMinHoursBeforeWake }
+
+    private var melatoninDose: String {
+        guard let p = profile, p.useMelatonin else { return "skipped (you opted out)" }
+        if signedDelta > 0 { return "0.5 mg, 5 h before target bedtime (advance PRC peak)" }
+        if signedDelta < 0 && abs(signedDelta) >= 4 { return "0.5 mg on awakening (delay direction)" }
+        return "skipped (shift too small for westward melatonin to help)"
+    }
+
+    var body: some View {
+        ZStack {
+            Tokens.bgElev1.ignoresSafeArea()
+            ScrollView {
+                VStack(alignment: .leading, spacing: Tokens.s5) {
+                    header
+
+                    section("Your inputs") {
+                        row("Origin", "\(trip.originIATA) — \(trip.originTZ)")
+                        row("Destination", "\(trip.destinationIATA) — \(trip.destinationTZ)")
+                        if let p = profile {
+                            row("Habitual bedtime", minutesToHHMM(p.habitualBedtimeMinutes))
+                            row("Habitual wake", minutesToHHMM(p.habitualWaketimeMinutes))
+                            row("Chronotype", p.chronotype.displayName)
+                            row("Caffeine", p.useCaffeine ? "yes" : "no")
+                            row("Melatonin", p.useMelatonin ? "yes" : "no")
+                        }
+                        row("Departure", absDate(trip.departureDate, in: originTZ))
+                        row("Arrival", absDate(trip.arrivalDate, in: destTZ))
+                    }
+
+                    section("The math") {
+                        row("Signed time-zone delta",
+                            String(format: "%+.1f h", signedDelta),
+                            note: "Positive = east. Capped at ±12 h to pick the shorter direction.")
+                        row("Direction", direction)
+                        row("Base shift / day",
+                            String(format: "%.2f h", baseShift),
+                            note: "East = 1.00 h (intrinsic period ~24.2 h makes advances harder); west = 1.75 h.")
+                        row("Chronotype multiplier",
+                            String(format: "%.2f×", chronoMultiplier),
+                            note: chronotypeNote)
+                        row("Effective shift / day",
+                            String(format: "%.2f h", effectiveShift))
+                        row("Pre-trip days planned",
+                            "\(preTripDays)",
+                            note: "ceil(|delta| / effective shift), capped at \(Planner.maxPreTripDays).")
+                        row("Estimated CBTmin",
+                            String(format: "wake − %.1f h", cbtMinHours),
+                            note: "Light after CBTmin → advance; before → delay. Source: Khalsa 2003; Burgess & Eastman 2005.")
+                    }
+
+                    section("What gets emitted each day") {
+                        bullet("Sleep window — shifted by daily increment toward destination time.")
+                        bullet("Seek-light window — 3 h, positioned relative to CBTmin per direction.")
+                        bullet("Avoid-light window — 3 h, opposite side of CBTmin.")
+                        bullet("Anchor meal — \(profile?.useMelatonin == true ? "" : "")~45 min after wake; entrains peripheral (liver/gut) clocks.")
+                        bullet("Exercise window — \(signedDelta > 0 ? "morning aerobic (advance)" : "late-afternoon aerobic (delay)").")
+                        if let p = profile, p.useMelatonin {
+                            bullet("Melatonin: \(melatoninDose).")
+                        }
+                        if let p = profile, p.useCaffeine {
+                            bullet("Caffeine OK 1 h after wake until 9 h before bed; avoid after that.")
+                        }
+                    }
+
+                    section("In-flight (if flight ≥ 4 h)") {
+                        if signedDelta > 0 {
+                            bullet("Mid-flight nap window — eyemask, dim cabin (advances clock).")
+                            bullet("Avoid caffeine 4 h before that nap.")
+                        } else if signedDelta < 0 {
+                            bullet("Stay awake mid-flight — open shade, cabin lights (delays clock).")
+                            bullet("Caffeine OK during this window.")
+                            bullet("Optional rest in late flight if tired.")
+                        } else {
+                            bullet("No specific in-flight protocol — destination is in your time zone.")
+                        }
+                    }
+
+                    section("What we don't model (yet)") {
+                        bullet("Multi-leg / round-trip flights.")
+                        bullet("Arrival activity constraints (e.g. \"meeting at 9 am day 1\").")
+                        bullet("Personal sleep-debt or recent shift work.")
+                        bullet("Age- and sex-specific PRC differences (research is still soft here).")
+                    }
+
+                    section("Sources") {
+                        sourceLine("Eastman & Burgess (2009)", "How to travel the world without jet lag")
+                        sourceLine("Burgess (2010)", "Melatonin treatment to phase shift")
+                        sourceLine("Khalsa et al. (2003)", "A phase response curve to single bright light pulses")
+                        sourceLine("Czeisler (1999)", "Stability, precision, and near-24-hour period of the human circadian pacemaker")
+                        sourceLine("Burke et al. (2015)", "Effects of caffeine on the human circadian clock in vivo and in vitro")
+                        sourceLine("Wehrens et al. (2017)", "Meal timing regulates the human circadian system")
+                    }
+
+                    Spacer(minLength: Tokens.s8)
+                }
+                .padding(Tokens.s5)
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            Button { dismiss() } label: {
+                Ph.x.bold.resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: 16, height: 16)
+                    .foregroundStyle(Tokens.textSecondary)
+                    .padding(10)
+                    .background(Circle().fill(Tokens.bgBase))
+            }
+            .padding(Tokens.s4)
+        }
+    }
+
+    private var chronotypeNote: String {
+        switch (chronotype, signedDelta > 0) {
+        case (.earlyBird, true): return "Larks advance ~15% faster than neutral."
+        case (.earlyBird, false): return "Larks delay ~15% slower than neutral."
+        case (.nightOwl, true): return "Owls advance ~15% slower than neutral."
+        case (.nightOwl, false): return "Owls delay ~15% faster than neutral."
+        case (.neutral, _): return "No multiplier applied."
+        }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: Tokens.s2) {
+            Text("WHY THIS PLAN")
+                .font(Tokens.captionStrong)
+                .foregroundStyle(Tokens.accent)
+                .tracking(1.4)
+            Text("Every input, every number, every decision the algorithm made.")
+                .font(Tokens.title)
+                .foregroundStyle(Tokens.textPrimary)
+            Text("Built on the same peer-reviewed circadian research Timeshifter cites — open about every assumption so you can sanity-check us.")
+                .font(Tokens.body)
+                .foregroundStyle(Tokens.textSecondary)
+        }
+    }
+
+    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: Tokens.s3) {
+            Text(title.uppercased())
+                .font(Tokens.captionStrong)
+                .foregroundStyle(Tokens.textTertiary)
+                .tracking(1.2)
+            VStack(alignment: .leading, spacing: Tokens.s2) {
+                content()
+            }
+            .padding(Tokens.s4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: Tokens.radiusLarge, style: .continuous)
+                    .fill(Tokens.bgBase)
+            )
+        }
+    }
+
+    private func row(_ label: String, _ value: String, note: String? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(label)
+                    .font(Tokens.body)
+                    .foregroundStyle(Tokens.textSecondary)
+                Spacer()
+                Text(value)
+                    .font(Tokens.bodyMedium)
+                    .foregroundStyle(Tokens.textPrimary)
+                    .multilineTextAlignment(.trailing)
+            }
+            if let note {
+                Text(note)
+                    .font(Tokens.caption)
+                    .foregroundStyle(Tokens.textTertiary)
+            }
+        }
+    }
+
+    private func bullet(_ text: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Circle()
+                .fill(Tokens.accent.opacity(0.6))
+                .frame(width: 5, height: 5)
+                .padding(.top, 8)
+            Text(text)
+                .font(Tokens.body)
+                .foregroundStyle(Tokens.textPrimary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func sourceLine(_ citation: String, _ title: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(citation)
+                .font(Tokens.captionStrong)
+                .foregroundStyle(Tokens.textPrimary)
+            Text(title)
+                .font(Tokens.caption)
+                .foregroundStyle(Tokens.textTertiary)
+        }
+    }
+
+    private func minutesToHHMM(_ m: Int) -> String {
+        String(format: "%02d:%02d", m / 60, m % 60)
+    }
+
+    private func absDate(_ d: Date, in tz: TimeZone) -> String {
+        let f = DateFormatter()
+        f.timeZone = tz
+        f.dateFormat = "EEE d MMM, HH:mm zzz"
+        return f.string(from: d)
     }
 }

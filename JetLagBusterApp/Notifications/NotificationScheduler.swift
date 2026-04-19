@@ -2,6 +2,31 @@ import Foundation
 import UserNotifications
 import JetLagCore
 
+/// Bridges UNUserNotificationCenter to the app.
+/// Without this, notifications scheduled while the app is in the foreground are
+/// silently dropped from the UI (iOS default). That broke the "Send test notification"
+/// button — the request was registered, but never displayed because the app was open.
+final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
+    static let shared = NotificationDelegate()
+
+    /// Show banners + play sound even when the app is foregrounded.
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification
+    ) async -> UNNotificationPresentationOptions {
+        return [.banner, .list, .sound, .badge]
+    }
+
+    /// Handle taps on notifications. For now we just clear the badge — the app
+    /// will land on the Today screen which already shows the current action.
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse
+    ) async {
+        try? await UNUserNotificationCenter.current().setBadgeCount(0)
+    }
+}
+
 @MainActor
 final class NotificationScheduler {
     static let shared = NotificationScheduler()
@@ -51,14 +76,37 @@ final class NotificationScheduler {
         if !ids.isEmpty { center.removePendingNotificationRequests(withIdentifiers: ids) }
     }
 
-    func sendTestNotification() async {
+    /// Fires a test notification ~2s in the future. If permission was never requested,
+    /// asks for it first. Surfaces errors via `print` for debugging in TestFlight logs.
+    @discardableResult
+    func sendTestNotification() async -> Bool {
+        // Make sure we have permission before scheduling — silent failure here is the
+        // most common reason "test notification" appears to do nothing.
+        let settings = await center.notificationSettings()
+        if settings.authorizationStatus == .notDetermined {
+            _ = try? await center.requestAuthorization(options: [.alert, .badge, .sound])
+        }
+        let post = await center.notificationSettings()
+        guard post.authorizationStatus == .authorized
+                || post.authorizationStatus == .provisional
+                || post.authorizationStatus == .ephemeral else {
+            print("[NotificationScheduler] test notification skipped — auth status \(post.authorizationStatus.rawValue)")
+            return false
+        }
+
         let content = UNMutableNotificationContent()
         content.title = "JetLagBuster"
         content.body = "Notifications are working! You'll see reminders like this when it's time to act."
         content.sound = .default
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 2, repeats: false)
         let request = UNNotificationRequest(identifier: "test-\(UUID().uuidString)", content: content, trigger: trigger)
-        try? await center.add(request)
+        do {
+            try await center.add(request)
+            return true
+        } catch {
+            print("[NotificationScheduler] test notification failed: \(error)")
+            return false
+        }
     }
 
     // MARK: - Copy
@@ -73,6 +121,8 @@ final class NotificationScheduler {
         case .caffeineOK: return "Caffeine window open"
         case .caffeineAvoid: return "Avoid caffeine now"
         case .melatonin: return "Take melatonin"
+        case .meal: return "Anchor meal time"
+        case .exercise: return "Exercise window"
         }
     }
 
@@ -89,6 +139,8 @@ final class NotificationScheduler {
         case .caffeineOK: return "Caffeine is fine until \(until)."
         case .caffeineAvoid: return "Skip caffeine until bedtime."
         case .melatonin: return "Take 0.5 mg fast-release melatonin now."
+        case .meal: return "Eat a real meal now to entrain your peripheral clocks to local time."
+        case .exercise: return "Window until \(until). 20–30 min aerobic activity reinforces the shift."
         }
     }
 }
