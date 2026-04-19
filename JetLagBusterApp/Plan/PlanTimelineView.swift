@@ -549,15 +549,28 @@ private struct HourStripView: View {
                     )
                 }
 
-                // Sunrise / sunset glyphs anchored INSIDE the hour-axis on the left,
-                // sitting next to the hour label closest to the solar event. Compact,
-                // doesn't slice across the whole strip.
+                // Sunrise / sunset markers — prominent inline icon + small uppercase label,
+                // backed by a thin dashed line spanning the timeline so the eye catches it
+                // at a glance. Color: warm sunrise orange so it never blends into a pill.
                 ForEach(solarMarkers, id: \.self) { marker in
-                    Image(systemName: marker.icon)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Color(red: 0.92, green: 0.62, blue: 0.32))
-                        .position(x: sideColumnWidth - 8, y: y(for: marker.date))
-                        .accessibilityLabel(marker.label)
+                    let solarColor = Color(red: 0.94, green: 0.58, blue: 0.27)
+                    HStack(spacing: 6) {
+                        Image(systemName: marker.icon)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(solarColor)
+                        Text(marker.label.uppercased())
+                            .font(.system(size: 9.5, weight: .heavy, design: .rounded))
+                            .foregroundStyle(solarColor)
+                            .tracking(0.7)
+                        Rectangle()
+                            .fill(solarColor.opacity(0.55))
+                            .frame(height: 1)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .padding(.leading, 6)
+                    .padding(.trailing, 14)
+                    .position(x: geo.size.width / 2, y: y(for: marker.date))
+                    .accessibilityLabel(marker.label)
                 }
 
                 // Action pills (center, never overlapping flight lane)
