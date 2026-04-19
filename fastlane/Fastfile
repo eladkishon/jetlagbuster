@@ -92,6 +92,54 @@ platform :ios do
     )
   end
 
+  desc "Upload screenshots + metadata only (no review submission)"
+  lane :upload_screenshots do
+    api_key = ascp_api_key
+    deliver(
+      api_key: api_key,
+      app_identifier: "com.eladkishon.jetlagbuster",
+      force: true,
+      skip_binary_upload: true,
+      skip_metadata: true,
+      skip_screenshots: false,
+      overwrite_screenshots: true,
+      submit_for_review: false,
+      precheck_include_in_app_purchases: false,
+      run_precheck_before_submit: false
+    )
+  end
+
+  desc "Frame all iPhone screenshots with device frames + titles"
+  lane :frame do
+    ENV['LANG'] = 'en_US.UTF-8'
+    ENV['LC_ALL'] = 'en_US.UTF-8'
+    Dir.chdir(File.join(Dir.pwd, 'screenshots')) do
+      sh "fastlane frameit silver"
+    end
+  end
+
+  desc "Boot Apple Watch sim, install app with --seed-demo, capture screenshots"
+  lane :watch_shots do
+    watch_udid = "487F36B2-DFE2-4BF5-9C91-998E416B6F86"  # Apple Watch Ultra 3 (49mm)
+    sh "xcrun simctl boot #{watch_udid} || true"
+    sh "xcrun simctl bootstatus #{watch_udid} -b"
+
+    sh "xcodebuild -project ../JetLagBuster.xcodeproj -scheme JetLagBusterWatch " \
+       "-destination 'id=#{watch_udid}' -configuration Debug build"
+
+    app_path = `find ~/Library/Developer/Xcode/DerivedData/JetLagBuster-*/Build/Products/Debug-watchsimulator -name "JetLagBuster.app" -type d 2>/dev/null | head -1`.strip
+    UI.user_error!("Watch app build product not found") if app_path.empty?
+
+    sh "xcrun simctl install #{watch_udid} '#{app_path}'"
+    sh "xcrun simctl launch --terminate-running-process #{watch_udid} com.eladkishon.jetlagbuster.watchkitapp --seed-demo"
+    sleep(4)
+
+    out_dir = File.expand_path("../fastlane/screenshots/en-US/watch", Dir.pwd)
+    FileUtils.mkdir_p(out_dir)
+    sh "xcrun simctl io #{watch_udid} screenshot '#{out_dir}/1_today.png'"
+    UI.success("Watch screenshot saved to #{out_dir}/1_today.png")
+  end
+
   desc "Build and upload to TestFlight"
   lane :beta do
     api_key = ascp_api_key

@@ -1,0 +1,18 @@
+{
+  "device_frame_version": "latest",
+  "default": {
+    "background": "./background.jpg",
+    "padding": 50,
+    "show_complete_frame": false,
+    "title_below_image": false,
+    "stack_title": true,
+    "title_min_height": "20%",
+    "keyword": {
+      "color": "#E89A3F"
+    },
+    "title": {
+      "color": "#0F1419"
+    }
+  },
+  "data": []
+}
