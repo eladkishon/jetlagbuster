@@ -35,6 +35,13 @@ public struct FlightAircraft: Codable, Hashable, Sendable {
     public let iata: String?
 }
 
+public struct FlightSegment: Codable, Hashable, Sendable {
+    public let flightIata: String
+    public let airline: FlightAirline
+    public let departure: FlightEndpoint
+    public let arrival: FlightEndpoint
+}
+
 public struct FlightResult: Codable, Hashable, Sendable, Identifiable {
     public let flightIata: String
     public let flightNumber: String
@@ -43,8 +50,11 @@ public struct FlightResult: Codable, Hashable, Sendable, Identifiable {
     public let arrival: FlightEndpoint
     public let aircraft: FlightAircraft?
     public let stops: Int?
+    public let segments: [FlightSegment]?
 
     public var id: String { "\(flightIata)_\(Int(departure.scheduled.timeIntervalSince1970))" }
+
+    public var isDirect: Bool { (stops ?? 0) == 0 && (segments?.count ?? 1) <= 1 }
 
     public var durationMinutes: Int {
         Int(arrival.scheduled.timeIntervalSince(departure.scheduled) / 60)
@@ -151,7 +161,30 @@ public final class FlightLookupService: @unchecked Sendable {
 
         let parsed = try decoder.decode(FlightSearchResponse.self, from: data)
         if let err = parsed.error { throw FlightLookupError.serverError(err) }
-        return parsed.data ?? []
+        let raw = parsed.data ?? []
+
+        // Filter to direct, one-way flights only.
+        let direct = raw.filter(\.isDirect)
+
+        // De-duplicate codeshares: same origin + destination + departure time + arrival time =
+        // same physical flight listed under multiple marketing airlines. Keep one per group,
+        // preferring the result whose marketing airline matches the IATA prefix of its flight number.
+        var buckets: [String: FlightResult] = [:]
+        for f in direct {
+            let key = "\(f.departure.iata)|\(f.arrival.iata)|\(Int(f.departure.scheduled.timeIntervalSince1970))|\(Int(f.arrival.scheduled.timeIntervalSince1970))"
+            if let existing = buckets[key] {
+                // Prefer the carrier whose IATA appears in the flight code (operating carrier).
+                let existingMatches = existing.flightIata.hasPrefix(existing.airline.iata)
+                let newMatches = f.flightIata.hasPrefix(f.airline.iata)
+                if newMatches && !existingMatches {
+                    buckets[key] = f
+                }
+            } else {
+                buckets[key] = f
+            }
+        }
+
+        return buckets.values.sorted { $0.departure.scheduled < $1.departure.scheduled }
     }
 }
 

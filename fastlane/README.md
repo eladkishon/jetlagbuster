@@ -31,6 +31,14 @@ Build a development IPA and install it on the paired iPhone
 
 Register the app in App Store Connect (idempotent)
 
+### ios submit
+
+```sh
+[bundle exec] fastlane ios submit
+```
+
+Upload metadata + screenshots, then submit the latest TestFlight build for App Store review
+
 ### ios beta
 
 ```sh
