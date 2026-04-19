@@ -737,9 +737,9 @@ private struct FlightCard: View {
                     VStack(spacing: 2) {
                         Text(result.durationFormatted).font(Tokens.caption).foregroundStyle(Tokens.textTertiary)
                         Rectangle().fill(Tokens.borderStrong).frame(height: 1).frame(maxWidth: 80)
-                        AirplaneIllustration()
-                            .fill(Tokens.textTertiary)
-                            .frame(width: 16, height: 12)
+                        Text(stopsLabel)
+                            .font(Tokens.captionStrong)
+                            .foregroundStyle(result.isDirect ? Tokens.success : Tokens.accent)
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 2) {
@@ -759,6 +759,12 @@ private struct FlightCard: View {
             )
         }
         .buttonStyle(.plain)
+    }
+
+    private var stopsLabel: String {
+        if result.isDirect { return "Direct" }
+        let n = result.stops ?? ((result.segments?.count ?? 1) - 1)
+        return n == 1 ? "1 stop" : "\(n) stops"
     }
 
     private var timeFormatter: DateFormatter {

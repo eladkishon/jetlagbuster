@@ -163,17 +163,19 @@ public final class FlightLookupService: @unchecked Sendable {
         if let err = parsed.error { throw FlightLookupError.serverError(err) }
         let raw = parsed.data ?? []
 
-        // Filter to direct, one-way flights only.
-        let direct = raw.filter(\.isDirect)
+        // "Reasonable" filters: drop itineraries longer than 24h total (usually 20h+ layovers)
+        // and drop anything with more than 2 stops.
+        let reasonable = raw.filter { f in
+            (f.stops ?? 0) <= 2 && f.durationMinutes <= 24 * 60
+        }
 
         // De-duplicate codeshares: same origin + destination + departure time + arrival time =
         // same physical flight listed under multiple marketing airlines. Keep one per group,
-        // preferring the result whose marketing airline matches the IATA prefix of its flight number.
+        // preferring the result whose marketing airline matches the IATA prefix of its flight code.
         var buckets: [String: FlightResult] = [:]
-        for f in direct {
+        for f in reasonable {
             let key = "\(f.departure.iata)|\(f.arrival.iata)|\(Int(f.departure.scheduled.timeIntervalSince1970))|\(Int(f.arrival.scheduled.timeIntervalSince1970))"
             if let existing = buckets[key] {
-                // Prefer the carrier whose IATA appears in the flight code (operating carrier).
                 let existingMatches = existing.flightIata.hasPrefix(existing.airline.iata)
                 let newMatches = f.flightIata.hasPrefix(f.airline.iata)
                 if newMatches && !existingMatches {
@@ -184,7 +186,11 @@ public final class FlightLookupService: @unchecked Sendable {
             }
         }
 
-        return buckets.values.sorted { $0.departure.scheduled < $1.departure.scheduled }
+        // Sort: direct first, then by departure time.
+        return buckets.values.sorted { a, b in
+            if a.isDirect != b.isDirect { return a.isDirect }
+            return a.departure.scheduled < b.departure.scheduled
+        }
     }
 }
 
